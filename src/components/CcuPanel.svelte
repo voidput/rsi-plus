@@ -1,3 +1,15 @@
+<script module lang="ts">
+  import { usd } from '@/lib/store';
+  import { own, ownUsd } from '@/lib/privacy.svelte';
+
+  /** Wizard "route" hint. With owned CCUs in the chain the saving is masked: MSRP difference − (pay now + later) − saving
+   *  would give the masked paid amount away (same guard as the "saved vs MSRP" stat). */
+  export function routeHint(r: { steps: number; payNow: number; later: number; waits: number; paid: number; savedReal: number }): string {
+    const later = r.waits ? ` · ${usd(r.later)} later (${r.waits} step${r.waits === 1 ? '' : 's'} wait for a sale)` : '';
+    return `${r.steps} steps · pay ${usd(r.payNow)} now${later} · ${r.paid ? ownUsd(r.savedReal) : usd(r.savedReal)} under MSRP`;
+  }
+</script>
+
 <script lang="ts">
   import { addable, addStep, batchPlan, CART_URL, verifyUpgrade, type WantedLine } from '@/lib/cart';
   import { createCartLedger } from '@/lib/cart-ui.svelte';
@@ -10,9 +22,8 @@
   import { withArchive, withExpected, type PriceHistory } from '@/lib/price-history';
   import { cleanLabels, idsWith, KEEP, PREFER, type Labels } from '@/lib/labels';
   import { refreshHangar, type HangarProgress } from '@/lib/hangar-refresh';
-  import { matchShip, usd, type Catalog, type SaleHistory, type StoreItem } from '@/lib/store';
+  import { matchShip, type Catalog, type SaleHistory, type StoreItem } from '@/lib/store';
   import { packOffersByShip, priceIndex, standaloneInsurance } from '@/lib/bundle';
-  import { ownUsd } from '@/lib/privacy.svelte';
   import Wizard, { type WizardStep } from './Wizard.svelte';
   import Segmented from './Segmented.svelte';
   import Tag from './Tag.svelte';
@@ -381,7 +392,8 @@
         ? { dt: 'Cost', dd: s.paid ? `${ownUsd(s.paid)} · already paid` : 'free · gift', cls: '' }
         : { dt: 'Cost', dd: s.cost ? usd(s.cost) : 'free', cls: '' },
       { dt: 'New money', dd: s.cash ? usd(s.cash) : '—', cls: s.cash > 0 ? 'text-warning' : '' },
-      ...(sv ? [{ dt: 'Saved', dd: `${usd(sv.saved)} · ${sv.pct}%`, cls: sv.saved > 0 ? 'text-success' : sv.saved < 0 ? 'text-destructive' : 'text-muted-foreground' }] : []),
+      // gap − cost − paid: on an owned step it would give away what you paid
+      ...(sv ? [{ dt: 'Saved', dd: s.paid ? `${ownUsd(sv.saved)} · ${own(`${sv.pct}%`)}` : `${usd(sv.saved)} · ${sv.pct}%`, cls: sv.saved > 0 ? 'text-success' : sv.saved < 0 ? 'text-destructive' : 'text-muted-foreground' }] : []),
       { dt: 'To pay so far', dd: usd(running[i] ?? 0), cls: '' },
       { dt: 'Hull value', dd: usd(byId.get(s.toId)?.msrp ?? 0), cls: 'text-muted-foreground' },
     ];
@@ -654,7 +666,7 @@
         title: 'Pick the source and the target',
         done: !!result,
         hint: result
-          ? `${steps.length} steps · pay ${usd(payNow)} now${waits ? ` · ${usd(result.later)} later (${waits} step${waits === 1 ? '' : 's'} wait for a sale)` : ''} · ${usd(savedReal)} under MSRP`
+          ? routeHint({ steps: steps.length, payNow, later: result.later, waits, paid: result.paid, savedReal })
           : 'Source = a ship you own (or buy the cheapest from the store), target = the ship you want. Then pick what to optimise for.',
         warn: startId != null && toId != null && !result ? 'No chain found, not even planning ahead through ships not on sale — allow buyback / warbond CCUs, or pick a cheaper source.' : undefined,
       },
@@ -872,12 +884,13 @@
             {#if cashNeeded != null}<Stat value={ownUsd(cashNeeded)} label="cash after store credit" valueTone={cashNeeded === 0 ? 'ok' : null} />{/if}
             {#if result.paid}<Stat value={ownUsd(result.paid)} label="already paid (owned CCUs)" />{/if}
             <Stat value={usd(result.msrpDiff)} label={mode === 'store' ? 'target MSRP' : 'MSRP difference'} />
+            <!-- MSRP difference − total − already paid: with owned CCUs in, it would give the masked figure away -->
             <Stat
-              value={usd(savedReal)}
+              value={result.paid ? ownUsd(savedReal) : usd(savedReal)}
               label="saved vs MSRP"
               valueTone={savedReal > 0 ? 'ok' : savedReal < 0 ? 'err' : null}
               delta={result.msrpDiff > 0
-                ? { text: `${savedReal >= 0 ? '▼' : '▲'} ${Math.abs((100 * savedReal) / result.msrpDiff).toFixed(0)}%`, tone: savedReal > 0 ? 'up' : savedReal < 0 ? 'down' : 'neutral' }
+                ? { text: `${savedReal >= 0 ? '▼' : '▲'} ${result.paid ? own(`${Math.abs((100 * savedReal) / result.msrpDiff).toFixed(0)}%`) : `${Math.abs((100 * savedReal) / result.msrpDiff).toFixed(0)}%`}`, tone: savedReal > 0 ? 'up' : savedReal < 0 ? 'down' : 'neutral' }
                 : null}
             />
           </StatGrid>
