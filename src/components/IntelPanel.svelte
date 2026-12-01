@@ -35,6 +35,7 @@
     type Suspects,
   } from '@/lib/intel';
   import { NO_INTEL_CACHE } from '@/lib/intel';
+  import { ownEntry } from '@/lib/orgs';
   import { ago } from '@/lib/dates';
   import { dateStamp, downloadFile } from '@/lib/download';
   import { LINK_QUIET } from '@/lib/ui';
@@ -119,7 +120,7 @@
   }
   const recentLabel = (key: string) => {
     const id = key.slice(key.indexOf(':') + 1);
-    return key.startsWith('org:') ? `[${id}]` : `@${cache.citizens[id.toLowerCase()]?.citizen?.handle ?? id}`;
+    return key.startsWith('org:') ? `[${id}]` : `@${ownEntry(cache.citizens, id.toLowerCase())?.citizen?.handle ?? id}`;
   };
 
   /** `#intel?player=<handle>` / `#intel?org=<SID>` (a Spectrum flag, a Friends row): look it up on arrival. */

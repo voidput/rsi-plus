@@ -27,6 +27,19 @@ export interface OrgCacheEntry {
 
 /** nickname (lower-case) -> orgs */
 export type OrgCache = Record<string, OrgCacheEntry>;
+
+/**
+ * `rec[key]` for own keys only. Cache keys are other players' handles, and on a plain object `constructor` /
+ * `__proto__` would hand back Object.prototype members that pass for a fresh entry with no orgs.
+ */
+export const ownEntry = <T>(rec: Record<string, T>, key: string): T | undefined => (Object.hasOwn(rec, key) ? rec[key] : undefined);
+/** A player's org cache entry, by handle in any case. */
+export const orgEntry = (cache: OrgCache, nickname: string) => ownEntry(cache, nickname.toLowerCase());
+/**
+ * Fresh entries over the stored cache. Collect `fresh` in an `Object.create(null)` object: a `__proto__` handle is then
+ * an own key, and the spread copies it as one (on a plain object the assignment re-parents it and the entry is lost).
+ */
+export const mergeOrgCache = (stored: OrgCache, fresh: OrgCache): OrgCache => ({ ...stored, ...fresh });
 /** Org membership changes rarely; *Load all orgs* re-reads anything older, lazy loads skip anything younger. */
 export const ORG_TTL = 7 * 24 * 60 * 60 * 1000;
 
