@@ -10,6 +10,7 @@
   import { cleanLog, tally } from '@/lib/storelog';
   import { EVENT_KINDS, FEED_SECTIONS, isFeedSection, type EventKind, type FeedEvent, type FeedSection } from '@/lib/watch';
   import { LINK } from '@/lib/ui';
+  import { ownMoney } from '@/lib/privacy.svelte';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import { ago } from '@/lib/dates';
@@ -108,7 +109,9 @@
   const unseen = $derived(feed.filter((e) => !e.seen).length);
   const ICON: Record<EventKind, typeof Rss> = { replies: MessageSquare, thread: Rss, dev: Code, author: AtSign, keyword: Hash, friend: Users, request: UserPlus, party: PartyPopper, store: Store, hangar: Warehouse, issue: Bug };
   const TONE: Partial<Record<EventKind, TimelineEvent['tone']>> = { friend: 'success', request: 'success', party: 'warning', store: 'warning', replies: 'info', keyword: 'info', hangar: 'info', dev: 'warning', issue: 'warning' };
-  const rows = $derived<TimelineEvent[]>(shown.map((e) => ({ id: e.key, at: e.at, title: e.title, meta: e.body, href: e.url.startsWith('hub.html') ? e.url.replace(/^hub\.html/, '') : e.url, icon: ICON[e.kind], tone: TONE[e.kind] ?? 'neutral', muted: e.seen, kind: LABEL[e.kind] ?? e.kind, kindClass: KIND_TONE[e.kind] })));
+  // Completed-chain events stored by older versions carry what the CCUs were worth in their text: mask it at render.
+  const meta = (e: FeedEvent) => (e.key.startsWith('ccu-applied:') ? e.body.replace(/(worth )([^·]+?)(?= ·|$)/, (_, w: string, amount: string) => w + ownMoney(amount)) : e.body);
+  const rows = $derived<TimelineEvent[]>(shown.map((e) => ({ id: e.key, at: e.at, title: e.title, meta: meta(e), href: e.url.startsWith('hub.html') ? e.url.replace(/^hub\.html/, '') : e.url, icon: ICON[e.kind], tone: TONE[e.kind] ?? 'neutral', muted: e.seen, kind: LABEL[e.kind] ?? e.kind, kindClass: KIND_TONE[e.kind] })));
 
   async function pollNow() {
     busy = true;

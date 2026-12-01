@@ -6,6 +6,13 @@ updated: 2026-11-26
 # Changelog
 
 ## Unreleased
+- The Impound: what RSI+ adds next to a listing (owned marks, what you paid and the pledge it came in, buyback matches) is now drawn so the store's own page scripts cannot read it, and no longer changes the store's own card markup. The store page can still see that an RSI+ box is there, how many lines it has, and which cards you dim or hide: [PRIVACY.md](../PRIVACY.md) lists it. Your browser's find-in-page no longer matches those lines; the *Whole collection* table has its own search box.
+- Screenshare mode now covers The Impound too: paid amounts, pledge names and buyback entries show masked. After this update they stay masked until you open the hub or popup once.
+- Fixed (screenshare mode): your own figures still showed in the Limited waves ready check (store credit), the Paint rebuy planner (melt credit), the CCU planner's *Other routes* and route hint (what you paid for owned CCUs), the Feed entry for a completed CCU chain (what you spent) and the Wallet's "credits box not found" details.
+- Issue Council: *possibly fixed in a patch* now only comes from patch notes posted by RSI staff, read from the opening post. Any thread titled like patch notes could raise it before, and block the real one.
+- Fixed: a friend whose handle is `constructor` or `__proto__` broke the Friends panel.
+- `scripts/verify-release.sh` now stops with an error when a release zip has no valid attestation from the release workflow, is missing from `SHA256SUMS`, fails its checksum or is a different version than asked for. It only warned before.
+- CSV exports (friends, Issue Council, hangar, items, CCU chains, xPlor): a name, title or other text cell starting with = + - or @ now gets a leading apostrophe (`'=…`), so a spreadsheet shows it as text instead of running it as a formula. Plain numbers such as `-5.00` are unchanged.
 
 ## 0.28.0 — 2026-11-26
 - Ship catalog: an add-to-cart button on every offer under *On sale*, plus *Open cart* at the top (added to your RSI cart, nothing is paid). A CCU's button asks which of your ships to upgrade from (cheaper hulls you own, each with what the upgrade costs from it) and RSI checks and prices the pair; a pack shows what the pack costs (*In 3 packs: from $X*, the cheapest; the hull's share of each is in the tooltip) and its button adds that pack. The offers now say what they are: *CCU · Standard $35*, *CCU · Warbond …*, *Standalone · Standard $35*. Fixed: a cart line's price showed in cents.

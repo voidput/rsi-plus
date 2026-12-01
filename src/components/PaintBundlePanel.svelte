@@ -84,7 +84,7 @@
     type SkipReason,
   } from '@/lib/paints';
   import { paintKey, priceLabel, usd, type CatalogShip, type StorePaint } from '@/lib/store';
-  import { ownUsd } from '@/lib/privacy.svelte';
+  import { own, ownMoney, ownUsd } from '@/lib/privacy.svelte';
 
   let {
     pledges,
@@ -618,7 +618,8 @@
 
   /** Store listing for a hangar title, if any (for images of paints that aren't rebuyable). */
   const listingOf = (title: string) => idx.get(paintKey(title)) ?? null;
-  const signed = (c: number) => `${c >= 0 ? '+' : '−'}${usd(Math.abs(c))}`;
+  // Every signed figure here is melt credit or credit − store cost, so it would give the credit away in screenshare mode.
+  const signed = (c: number) => ownMoney(`${c >= 0 ? '+' : '−'}${usd(Math.abs(c))}`);
   // ---- section folds: a block folds itself once its part of the flow is done ----
   const allMelted = $derived(!!meltProgress && meltProgress.total > 0 && meltProgress.n === meltProgress.total);
   const planFrozen = $derived(!!meltList);
@@ -658,7 +659,7 @@
         title: 'Choose what to melt',
         done: planning ? chosen > 0 : true,
         hint: chosen ? `${picks.length} to rebuy + ${meltOnly.length} melt only — you end up ${signed(ahead)} ahead. Tick / untick rows in the candidates table to adjust.` : 'Auto-pick fills the biggest bundle that still gains credit; then tick or untick rows below.',
-        warn: chosen && ahead < 0 ? `You would lose ${usd(-ahead)} — unpick until the number is positive.` : overCap ? `Over the cart cap: ${totals.lines} / ${limit} lines.` : undefined,
+        warn: chosen && ahead < 0 ? `You would lose ${ownUsd(-ahead)} — unpick until the number is positive.` : overCap ? `Over the cart cap: ${totals.lines} / ${limit} lines.` : undefined,
         action: planning ? { label: 'Auto-pick best', onclick: () => ((manual = null), (optionOf = {})), disabled: manual == null } : undefined,
         undo: planning ? (manual != null ? { label: 'Clear picks', onclick: () => ((manual = []), (optionOf = {})) } : undefined) : { label: 'Reopen the plan (clears the checklist)', onclick: reopenPlan },
       },
@@ -986,7 +987,7 @@
             <Table.Cell class="text-right align-top tabular-nums">
               {ownUsd(c.credit)}
               {#if paidOff(c) >= 0.05}
-                <HintBadge variant="secondary" class="ml-1" hint={`You paid ${pct(paidOff(c))} under today's MSRP of the singles (${usd(c.single!.list)}) — a pack at its tier, or a sale`}>−{pct(paidOff(c))}</HintBadge>
+                <HintBadge variant="secondary" class="ml-1" hint={`You paid ${own(pct(paidOff(c)))} under today's MSRP of the singles (${usd(c.single!.list)}) — a pack at its tier, or a sale`}>−{own(pct(paidOff(c)))}</HintBadge>
               {/if}
             </Table.Cell>
             <Table.Cell class="text-right align-top tabular-nums">

@@ -17,7 +17,7 @@
   import type { WantedLine } from '@/lib/cart';
   import { ccuGoalsItem, feedItem } from '@/lib/settings';
   import { matchShip, usd, type CatalogShip, type SaleHistory } from '@/lib/store';
-  import { ownUsd } from '@/lib/privacy.svelte';
+  import { own, ownUsd } from '@/lib/privacy.svelte';
   import { transient } from '@/lib/flash.svelte';
   import { lastSaleLabel, shipName, uid } from '@/lib/ccu-ui';
   import { dateStamp, downloadFile } from '@/lib/download';
@@ -186,7 +186,8 @@
         const done = next.filter((c, i) => c.done && !before[i]?.done);
         if (done.length) {
           const at = Date.now();
-          const ev = done.map((c) => ({ key: `ccu-applied:${c.id}`, kind: 'hangar' as const, title: `${c.name}: chain applied, the ${name(c.targetId)} is in your hangar`, body: `${c.applied?.length ?? 0} CCU${c.applied?.length === 1 ? '' : 's'} used · worth ${usd(c.done!.spent)} · moved to Completed in My chains`, url: 'hub.html#ccu', at, seen: false }));
+          // No amount in the text: it is stored pre-rendered, so screenshare mode could not mask it (Completed shows it).
+          const ev = done.map((c) => ({ key: `ccu-applied:${c.id}`, kind: 'hangar' as const, title: `${c.name}: chain applied, the ${name(c.targetId)} is in your hangar`, body: `${c.applied?.length ?? 0} CCU${c.applied?.length === 1 ? '' : 's'} used · moved to Completed in My chains`, url: 'hub.html#ccu', at, seen: false }));
           await feedItem.setValue(mergeEvents(await feedItem.getValue(), ev));
         }
       }
@@ -224,6 +225,9 @@
     const ship = !leg?.plan || start === STORE_START ? 0 : (sourceValue.get(start) ?? 0);
     return { ccu, ship, total: ccu + ship };
   };
+  // Saved vs MSRP = MSRP difference − price − what your owned CCUs cost: with owned CCUs in, it gives that away.
+  const savedUsd = (p: Parameters<typeof savedVsMsrp>[0]) => (p.paid ? ownUsd : usd)(savedVsMsrp(p));
+  const savedPct = (p: Parameters<typeof savedVsMsrp>[0], pct: string) => (p.paid ? own(pct) : pct);
 
   // ---- editing the list ----
   const update = (id: string, f: (c: SavedChain) => SavedChain) => persist(($state.snapshot(chains) as SavedChain[]).map((c) => (c.id === id ? f(c) : c)));
@@ -398,7 +402,7 @@
       {#if fleet.waits}<Stat value={usd(fleet.later)} label={`later · ${fleet.waits} CCU${fleet.waits === 1 ? '' : 's'} wait for a sale`} tone="accent" />{/if}
       <Stat value={usd(fleet.cash)} label="new money" />
       {#if fleet.paid}<Stat value={ownUsd(fleet.paid)} label="already paid (owned CCUs)" />{/if}
-      <Stat value={usd(savedVsMsrp(fleet))} label="saved vs MSRP" valueTone={savedVsMsrp(fleet) > 0 ? 'ok' : savedVsMsrp(fleet) < 0 ? 'err' : null} />
+      <Stat value={savedUsd(fleet)} label="saved vs MSRP" valueTone={savedVsMsrp(fleet) > 0 ? 'ok' : savedVsMsrp(fleet) < 0 ? 'err' : null} />
       {#if fleet.failed}<Stat value={`${fleet.failed} of ${active.length}`} label={`chain${fleet.failed === 1 ? ' has' : 's have'} no route today`} valueTone="warn" />{/if}
     </StatGrid>
 
@@ -467,7 +471,7 @@
               {#if p}{usd(p.total - p.later)}<span class="text-muted-foreground ml-1 text-[11px]">now</span>{#if p.later}<br /><span class="text-warning text-[11px]">{usd(p.later)} later</span>{/if}{#if p.cash}<br /><span class="text-muted-foreground text-[11px]">{usd(p.cash)} new money</span>{/if}{:else}<span class="text-muted-foreground">—</span>{/if}
             </Table.Cell>
             <Table.Cell class={cn('text-right tabular-nums', p && savedVsMsrp(p) > 0 && 'text-success', p && savedVsMsrp(p) < 0 && 'text-destructive')}>
-              {#if p}{usd(savedVsMsrp(p))}{#if p.msrpDiff > 0}<br /><span class="text-[11px]">{Math.round((100 * savedVsMsrp(p)) / p.msrpDiff)}%</span>{/if}{:else}<span class="text-muted-foreground">—</span>{/if}
+              {#if p}{savedUsd(p)}{#if p.msrpDiff > 0}<br /><span class="text-[11px]">{savedPct(p, `${Math.round((100 * savedVsMsrp(p)) / p.msrpDiff)}%`)}</span>{/if}{:else}<span class="text-muted-foreground">—</span>{/if}
             </Table.Cell>
             <Table.Cell class="text-right">
               <div class="flex items-center justify-end gap-1">

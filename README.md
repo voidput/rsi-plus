@@ -48,9 +48,9 @@ Log in on robertsspaceindustries.com in the same browser profile — the extensi
 ## Security
 Runs only in your browser, talks only to RSI, and to StarOrg Tools if you connect it (an optional host permission, asked for on *Connect* and dropped on *Disconnect*; the optional Issue Council and The Impound integrations each ask for their one site the same way, read it and send nothing about you), loads no remote code, has no analytics ([PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md)). Don't take that on faith:
 - **Every change** is scanned — CodeQL, `npm audit`, dependency review, gitleaks, and an extension audit that fails the build if a manifest permission, host or content-script match leaves the allowlist or `eval` shows up in the bundle ([docs/ci.md](docs/ci.md)). Actions are pinned by commit SHA; Dependabot bumps weekly; OpenSSF Scorecard grades the repo (badge above).
-- **Every release** zip has a SLSA build-provenance attestation (GitHub Actions built it from the tagged commit) and a `SHA256SUMS`; the Chrome Web Store gets that same CI artifact. Builds are reproducible — verify one yourself:
+- **Every release** zip has a SLSA build-provenance attestation (the release workflow built it on GitHub Actions) and a `SHA256SUMS`; the Chrome Web Store gets that same CI artifact. Builds are reproducible — verify one yourself:
   ```sh
-  scripts/verify-release.sh <version>     # checksums + attestation + rebuild from the tag and diff
+  scripts/verify-release.sh <version>     # checksums + attestation + version + rebuild from the tag and diff; non-zero exit on any failure
   ```
 - Found something? [Report it privately](https://github.com/voidput/rsi-plus/security/advisories/new) — see [SECURITY.md](SECURITY.md).
 

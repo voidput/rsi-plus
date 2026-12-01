@@ -203,6 +203,11 @@ export const wavesViewItem = storage.defineItem<{ pick: string | null; watch: Re
 export const buybackTokenItem = storage.defineItem<BuybackToken | null>(acct('local:buybackToken'), { fallback: null });
 /** RSI+ bar on RSI pages folded to its small tab (the × on the bar); remembered across pages. */
 export const siteBarMinItem = storage.defineItem<boolean>('local:siteBarMin', { fallback: false });
+/**
+ * Screenshare mode, mirrored from the hub / popup's `localStorage` (privacy.svelte.ts) so content scripts on other
+ * origins can mask too. null = never written (an install from before the mirror: the hub carries its flag over).
+ */
+export const privacyItem = storage.defineItem<boolean | null>('local:privacy', { fallback: null });
 /** Pledge-store ship catalog + on-sale SKUs (public data), refreshed by the background. */
 export const catalogItem = storage.defineItem<Catalog | null>('local:catalog', { fallback: null });
 /** RSI's Loaner Ship Matrix (public support article, `lib/loaners.ts`), refetched by the Ships page once a day. */

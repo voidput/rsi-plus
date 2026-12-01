@@ -11,6 +11,7 @@
   import { fetchShipListings, usd, type ShipListing } from '@/lib/store';
   import { activeWaveEvent, countdown, EVENT_TAIL_MS, currentWave, IAE_2956, matchListings, stopAfterLook, watchEveryMs, WAVE_OPEN_MS, waveTimes, type WaveSale, type WaveStop } from '@/lib/waves';
   import { fmtWhen } from '@/lib/fmt';
+  import { own, ownUsd, privacy } from '@/lib/privacy.svelte';
   import { cn } from '@/lib/utils';
   import SwitchRow from './SwitchRow.svelte';
   import * as Card from '@/components/ui/card';
@@ -89,8 +90,9 @@
   const toggleWatch = (m: ShipListing) => ((picks = { ...picks, [sale.id]: watchedOf(m) ? 0 : m.id }), saveView());
   const hits = $derived(watched?.available ? [watched] : []);
   const hit = $derived(hits[0] ?? null);
-  /** What store credit does for a listing: nothing for a warbond; else covers it or falls short. */
-  const pay = (m: ShipListing): string => (m.warbond ? 'new money only (warbond): store credit cannot pay it' : credit == null ? 'store credit can pay it' : credit >= m.discounted ? `your store credit covers it (${usd(credit)})` : `store credit pays ${usd(credit)}, ${usd(m.discounted - credit)} more in new money`);
+  /** What store credit does for a listing: nothing for a warbond; else covers it or falls short (neutral in screenshare
+   *  mode: covers / falls short against a public price bounds the credit). */
+  const pay = (m: ShipListing): string => (m.warbond ? 'new money only (warbond): store credit cannot pay it' : credit == null || privacy.on ? 'store credit can pay it' : credit >= m.discounted ? `your store credit covers it (${ownUsd(credit)})` : `store credit pays ${ownUsd(credit)}, ${ownUsd(m.discounted - credit)} more in new money`); // the shortfall too: price − shortfall = credit
   const inCart = $derived((cart?.lines ?? []).filter((l) => matches.some((m) => m.id === l.skuId) || l.title.toLowerCase().includes(sale.listing.toLowerCase())));
 
   /** `only`: just the watched listing (the wave poll); else every standalone ship (ready check, *Look now*). */
@@ -258,8 +260,8 @@
           {@render line(signed ? signed.ok : null, signed ? (signed.ok ? 'Signed in to RSI in this browser.' : `Not signed in: ${signed.why}`) : 'Checking your RSI sign-in…')}
           {@render line(lookError ? false : matches.length ? true : looked ? false : null, lookError ? `Could not read the store (${lookError}).` : matches.length ? `Your account sees ${matches.length === 1 ? 'the listing' : `${matches.length} listings`}: ${matches.map((m) => `${m.name} · ${usd(m.discounted)} ${m.warbond ? '(warbond)' : '(store credit OK)'}`).join(', ')}.` : looked ? `No "${sale.listing}" listing among the standalone ships your account sees${sale.concierge ? ' (Concierge only; it may only be listed during the waves)' : sale.invite ? ' (invite only; it may only be listed during the waves)' : ''}.` : 'Reading the store…')}
           {@render line(inCart.length ? true : cart ? (cart.lines.length ? null : true) : null, !cart ? 'Cart not read (sign in to RSI).' : inCart.length ? `Already in your cart: ${inCart.map((l) => l.title).join(', ')}. You only need to finish the order on RSI.` : cart.lines.length ? `Your cart holds ${cart.qty} other item${cart.qty === 1 ? '' : 's'}. They would be in the same order: empty the cart first if you do not want that.` : 'Your cart is empty.')}
-          {@render line(credit == null ? null : true, credit == null ? 'Store credit unknown (open your RSI account page once so RSI+ can read it).' : `Store credit: ${usd(credit)}.${matches.length ? ` ${matches.map((m) => `${m.warbond ? 'Warbond' : 'Store credit'} ${usd(m.discounted)}: ${pay(m)}`).join('. ')}.` : ' A warbond price takes new money only.'}`)}
-          {#if sale.concierge}{@render line(concierge ? true : null, concierge ? `Concierge: ${concierge}.` : 'Concierge level not read (open the Wallet page once).')}{/if}
+          {@render line(credit == null ? null : true, credit == null ? 'Store credit unknown (open your RSI account page once so RSI+ can read it).' : `Store credit: ${ownUsd(credit)}.${matches.length ? ` ${matches.map((m) => `${m.warbond ? 'Warbond' : 'Store credit'} ${usd(m.discounted)}: ${pay(m)}`).join('. ')}.` : ' A warbond price takes new money only.'}`)}
+          {#if sale.concierge}{@render line(concierge ? true : null, concierge ? `Concierge: ${own(concierge)}.` : 'Concierge level not read (open the Wallet page once).')}{/if}
           {@render line(Math.abs(drift) <= 2 ? true : null, looked ? (Math.abs(drift) <= 2 ? "Your clock matches RSI's." : `Your clock is ${Math.abs(drift)} s ${drift > 0 ? 'behind' : 'ahead of'} RSI's. The countdown here uses RSI's time.`) : 'Clock not compared yet.')}
         </ul>
       </div>

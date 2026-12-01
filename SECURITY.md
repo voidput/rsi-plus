@@ -14,13 +14,17 @@ The latest release on the Chrome Web Store / GitHub releases. Older versions get
 `.github/workflows/security.yml` ([docs/ci.md](docs/ci.md)): CodeQL on the code and the workflow files, `npm audit`, dependency review on PRs, gitleaks, and an extension audit — the built manifests must stay on the permission / host allowlist (`scripts/manifest-check.mjs`), no `eval` / `new Function` in the bundle, Mozilla's `web-ext lint` clean of errors. Actions are pinned by commit SHA; Dependabot bumps dependencies weekly; OpenSSF Scorecard grades the repo.
 
 ## Verifying a release
-Every release zip carries a SLSA build-provenance attestation (signed statement that GitHub Actions built it from the tagged commit) and a `SHA256SUMS` file, and the build is reproducible:
+Every release zip carries a SLSA build-provenance attestation (signed statement that this repo's release workflow built it on GitHub Actions, from main) and a `SHA256SUMS` file, and the build is reproducible:
 ```sh
-scripts/verify-release.sh 0.6.1            # checksums + attestation + rebuild and diff
-gh attestation verify rsi-plus-0.6.1-chrome.zip -R voidput/rsi-plus   # attestation alone
+scripts/verify-release.sh 0.28.0           # checksums + attestation + version + rebuild and diff; non-zero exit on any failure
+# attestation alone: signed by this repo's release workflow, running on main
+gh attestation verify rsi-plus-0.28.0-chrome.zip -R voidput/rsi-plus \
+  --signer-workflow voidput/rsi-plus/.github/workflows/release.yml --source-ref refs/heads/main
 # offline, from the bundle attached to the release (0.22.0 on): <zip>.sigstore.json, plus .intoto.jsonl (its DSSE envelope)
-gh attestation verify rsi-plus-0.22.0-chrome.zip -R voidput/rsi-plus --bundle rsi-plus-0.22.0-chrome.sigstore.json
+gh attestation verify rsi-plus-0.22.0-chrome.zip -R voidput/rsi-plus --bundle rsi-plus-0.22.0-chrome.sigstore.json \
+  --signer-workflow voidput/rsi-plus/.github/workflows/release.yml --source-ref refs/heads/main
 ```
+`-R` alone accepts an attestation from any workflow in the repo; the two extra flags pin it to the release workflow. Neither pins a version (every release is signed by the same workflow on main), so the script also checks that each zip's `manifest.json` names the version you asked for.
 The zip submitted to the Chrome Web Store is the same CI artifact that is attached to the GitHub release ([docs/release.md](docs/release.md)).
 
 ## Design notes a reviewer should know
