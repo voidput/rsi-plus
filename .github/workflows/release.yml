@@ -81,7 +81,8 @@ jobs:
         with:
           subject-path: .output/*.zip
       # The attestation also rides on the release itself (OpenSSF Scorecard's Signed-Releases only looks there):
-      # `.sigstore.json` = the Sigstore bundle (`gh attestation verify <zip> --bundle <file> -R voidput/rsi-plus`),
+      # `.sigstore.json` = the Sigstore bundle (`gh attestation verify <zip> --bundle <file> -R voidput/rsi-plus
+      #   --signer-workflow voidput/rsi-plus/.github/workflows/release.yml --source-ref refs/heads/main`),
       # `.intoto.jsonl` = its DSSE envelope, the SLSA provenance statement on one line.
       - name: Release assets (zips + provenance)
         env:
