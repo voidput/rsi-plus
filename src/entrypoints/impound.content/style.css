@@ -1,14 +1,42 @@
-/* RSI+ on The Impound: everything under .rp-imp (injected <style>, no shadow root — the bits live inside cards). */
+/* RSI+ on The Impound: put in each closed shadow root (market-dom `isolate`), so it styles only RSI+'s own nodes.
+   Hiding / dimming the store's cards is done with inline styles there: these rules can't reach them. */
 .rp-imp {
   --rp-accent: #3cc8ff;
   --rp-good: #4ade80;
   --rp-mid: #ffd166;
   --rp-high: #ff7a7a;
   --rp-muted: #9aa4b2;
-  font: 12px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Generic keywords only: a page can define an @font-face named like a family in this list (-apple-system,
+     'Segoe UI'), and glyphs system-ui lacks (✓ ◐ •) would fall through to it. */
+  font: 12px/1.45 system-ui, sans-serif;
   color: #e8edf3;
   text-align: left;
 }
+/* Account text (`acct`) takes no part in its box's size: the page styles the host (inline-block, min-content, a
+   narrow width) and could read a line's width back as its text. Each line is one line high, cut with an ellipsis, as
+   wide as its box gives it (`contain: inline-size`) or a fixed slot where the box is a flex row. What still shows is
+   how many such lines a box has. The product page's options table: only the You column follows your account (which
+   rows there are is public; their order isn't, but a column's width doesn't follow order). */
+.rp-imp-card > [data-rp-t],
+.rp-imp-product > [data-rp-t],
+.rp-imp-bar > [data-rp-t],
+.rp-imp-mini > [data-rp-t],
+.rp-imp-row > .rp-imp-bb,
+.rp-imp-pack > .rp-imp-row > [data-rp-t],
+.rp-imp-variants summary > [data-rp-t],
+.rp-imp-variants td:nth-child(5) [data-rp-t],
+.rp-imp-tile-name {
+  display: block;
+  contain: inline-size;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-imp-mini > [data-rp-t] { flex: 0 0 9em; }
+.rp-imp-row > .rp-imp-bb { flex: 0 0 24em; max-width: 100%; }
+.rp-imp-pack > .rp-imp-row > [data-rp-t] { flex: 0 0 6em; }
+.rp-imp-variants summary > [data-rp-t] { display: inline-block; width: 18em; vertical-align: bottom; }
+.rp-imp-variants th:nth-child(5) { width: 11em; }
 .rp-imp-card { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .rp-imp-price { font-weight: 700; }
 .rp-imp-price.big { font-size: 14px; }
@@ -18,8 +46,6 @@
 .rp-imp-muted { color: var(--rp-muted); }
 .rp-imp-own { color: var(--rp-good); font-weight: 600; }
 .rp-imp-own.part { color: var(--rp-accent); }
-.grid-product.rp-imp-owned .grid-product__image-mask { opacity: 0.45; }
-.grid-product.rp-imp-hidden { display: none !important; }
 .rp-imp-logo { font-weight: 800; color: var(--rp-accent); letter-spacing: -0.02em; }
 .rp-imp-bar {
   display: grid;
@@ -132,5 +158,6 @@
 .rp-imp-tile-img { width: 72px; height: 40px; object-fit: cover; border-radius: 4px; cursor: zoom-in; flex-shrink: 0; }
 .rp-imp-tile-img.none { display: inline-block; background: rgb(255 255 255 / 0.05); }
 .rp-imp-tile.have .rp-imp-tile-name { color: var(--rp-good); }
+.rp-imp-tile-txt { flex: 1 1 auto; min-width: 0; }
 .rp-imp-expand { background: none; border: 0; color: var(--rp-accent); cursor: pointer; font-size: 11px; padding: 0; margin-top: 2px; }
 .rp-imp-table tr.packrow td { background: rgb(255 255 255 / 0.02); }
