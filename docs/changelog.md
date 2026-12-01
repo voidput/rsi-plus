@@ -1,11 +1,13 @@
 ---
 title: Changelog
 tags: [changelog]
-updated: 2026-11-26
+updated: 2026-12-01
 ---
 # Changelog
 
 ## Unreleased
+
+## 0.28.1 — 2026-12-01
 - The Impound: what RSI+ adds next to a listing (owned marks, what you paid and the pledge it came in, buyback matches) is now drawn so the store's own page scripts cannot read it, and no longer changes the store's own card markup. The store page can still see that an RSI+ box is there, how many lines it has, and which cards you dim or hide: [PRIVACY.md](../PRIVACY.md) lists it. Your browser's find-in-page no longer matches those lines; the *Whole collection* table has its own search box.
 - Screenshare mode now covers The Impound too: paid amounts, pledge names and buyback entries show masked. After this update they stay masked until you open the hub or popup once.
 - Fixed (screenshare mode): your own figures still showed in the Limited waves ready check (store credit), the Paint rebuy planner (melt credit), the CCU planner's *Other routes* and route hint (what you paid for owned CCUs), the Feed entry for a completed CCU chain (what you spent) and the Wallet's "credits box not found" details.
