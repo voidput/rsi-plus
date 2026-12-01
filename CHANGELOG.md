@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.28.1](https://github.com/voidput/rsi-plus/compare/v0.28.0...v0.28.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **export:** neutralise formula prefixes in CSV cells ([0f0bacf](https://github.com/voidput/rsi-plus/commit/0f0bacfb1fc7d3590c780ff7bace33379406086b))
+* **friends:** handles named like Object.prototype members no longer break the org cache ([86327e3](https://github.com/voidput/rsi-plus/commit/86327e3506cacebe6f4d082fb391f5efceedb181))
+* **impound:** keep account data out of the store page's reach ([eef36d8](https://github.com/voidput/rsi-plus/commit/eef36d832462eadde89d30df915f4eb6a38222f7))
+* **privacy:** mask own figures that screenshare mode left in clear ([7c20efb](https://github.com/voidput/rsi-plus/commit/7c20efbfbb8de170648e4ff255baa9f39e24c21c))
+* **release:** verify-release.sh fails closed and binds zips to the release ([b9af7e7](https://github.com/voidput/rsi-plus/commit/b9af7e7e540b27214e76bbf0903b2fca46bbe444))
+* security audit fixes (Impound isolation, screenshare leaks, release verification) ([53f2f17](https://github.com/voidput/rsi-plus/commit/53f2f177afa929fba2cff145d298cdb634cf7ee2))
+* **spectrum:** only staff-authored patch notes can raise a possibly-fixed event ([6c7b621](https://github.com/voidput/rsi-plus/commit/6c7b6216259d253e9367dd80222fcb8b39dc1158))
+
 ## [0.28.0](https://github.com/voidput/rsi-plus/compare/v0.27.0...v0.28.0) (2026-11-26)
 
 
