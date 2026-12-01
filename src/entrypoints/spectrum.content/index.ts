@@ -10,7 +10,7 @@ import { toast, ui } from '@/lib/state.svelte';
 import { parsePath, threadUrl, type ThreadSummary } from '@/lib/types';
 import { NO_WATCHES, type Watches } from '@/lib/watch';
 import { threatOf, type Intel, type Suspects } from '@/lib/intel';
-import { mainOrgFromBadges, type OrgCache } from '@/lib/orgs';
+import { mainOrgFromBadges, orgEntry, type OrgCache } from '@/lib/orgs';
 import type { Member } from '@/lib/types';
 import { decorate, pageCodes, setDecorState, undecorate } from './decorate';
 import { startKeys } from './keys';
@@ -39,7 +39,7 @@ function intelOf(nickname: string) {
   if (!Object.keys(intel).length) return null;
   const key = nickname.toLowerCase();
   const main = mainOrgs.get(key);
-  const orgs = orgCache[key]?.orgs ?? (main ? [{ ...main, main: true, redacted: false }] : []);
+  const orgs = orgEntry(orgCache, key)?.orgs ?? (main ? [{ ...main, main: true, redacted: false }] : []);
   const t = threatOf(nickname, orgs, intel, suspects);
   return t.tag ? t : null;
 }

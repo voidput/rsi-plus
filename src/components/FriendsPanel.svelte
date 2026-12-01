@@ -29,7 +29,7 @@
   import { LINK_QUIET } from '@/lib/ui';
   import { fmtDate, fmtDateTime } from '@/lib/dates';
   import { PARTY_REMIND, clampSetting, toggleOf } from '@/lib/settings-ui';
-  import { groupByOrg, mainOrgFromBadges, ORG_TTL, type Org, type OrgCache } from '@/lib/orgs';
+  import { groupByOrg, mainOrgFromBadges, ORG_TTL, orgEntry, type Org, type OrgCache } from '@/lib/orgs';
   import { friendNotesItem, getSettings, getWatches, intelItem, intelSuspectsItem, orgCacheItem, partyLogItem, partyModeItem, patchSettings, patchWatches, watchesItem } from '@/lib/settings';
   import { partyActive, type PartyLogEntry, type PartyMode } from '@/lib/friends';
   import type { FriendsData } from '@/lib/api';
@@ -143,11 +143,11 @@
   function threatFor(m: Member) {
     if (!Object.keys(intel).length) return null;
     const main = mainOrgFromBadges(m);
-    const known = orgCache[m.nickname.toLowerCase()]?.orgs;
+    const known = orgEntry(orgCache, m.nickname)?.orgs;
     return threatOf(m.nickname, known ?? (main ? [{ ...main, main: true, redacted: false }] : []), intel, suspects);
   }
   function orgsOf(m: Member): Org[] {
-    const c = orgCache[m.nickname.toLowerCase()];
+    const c = orgEntry(orgCache, m.nickname);
     if (c && !c.error) return c.orgs;
     const main = mainOrgFromBadges(m);
     return main ? [{ ...main, rank: null, main: true, members: null, redacted: false }] : [];
@@ -182,7 +182,7 @@
   const groups = $derived(groupByOrg(shown, (r) => orgsOf(r.member)));
   const online = $derived(friends.filter((f) => isOnline(statusOf(f))).length);
   const stale = $derived(friends.filter((f) => {
-    const c = orgCache[f.nickname.toLowerCase()];
+    const c = orgEntry(orgCache, f.nickname);
     return !c || Date.now() - c.at > ORG_TTL;
   }));
 
@@ -359,7 +359,7 @@
   );
   $effect(() => () => seenRows?.disconnect());
   const freshOrgs = (nick: string) => {
-    const c = orgCache[nick.toLowerCase()];
+    const c = orgEntry(orgCache, nick);
     return !!c && Date.now() - c.at <= ORG_TTL;
   };
   function wantOrgs(nick: string) {

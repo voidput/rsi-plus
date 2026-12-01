@@ -6,6 +6,7 @@ updated: 2026-11-26
 # Changelog
 
 ## Unreleased
+- CSV exports (friends, Issue Council, hangar, items, CCU chains, xPlor): a name, title or other text cell starting with = + - or @ now gets a leading apostrophe (`'=…`), so a spreadsheet shows it as text instead of running it as a formula. Plain numbers such as `-5.00` are unchanged.
 
 ## 0.28.0 — 2026-11-26
 - Ship catalog: an add-to-cart button on every offer under *On sale*, plus *Open cart* at the top (added to your RSI cart, nothing is paid). A CCU's button asks which of your ships to upgrade from (cheaper hulls you own, each with what the upgrade costs from it) and RSI checks and prices the pair; a pack shows what the pack costs (*In 3 packs: from $X*, the cheapest; the hull's share of each is in the tooltip) and its button adds that pack. The offers now say what they are: *CCU · Standard $35*, *CCU · Warbond …*, *Standalone · Standard $35*. Fixed: a cart line's price showed in cents.

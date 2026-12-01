@@ -679,7 +679,7 @@
       {#if creditsDebug}
         <Alert.Root variant="warning">
           <Alert.Title>Credits box not found on any account page.</Alert.Title>
-          <Alert.Description class="text-xs">Open <a class={LINK} href="https://robertsspaceindustries.com/account/billing" target="_blank" rel="noopener">Billing</a> once with the extension on and it's picked up from there. Details: {creditsDebug}</Alert.Description>
+          <Alert.Description class="text-xs">Open <a class={LINK} href="https://robertsspaceindustries.com/account/billing" target="_blank" rel="noopener">Billing</a> once with the extension on and it's picked up from there. Details: {own(creditsDebug)}</Alert.Description>
         </Alert.Root>
       {/if}
       <StatGrid layout="divided">

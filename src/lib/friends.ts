@@ -1,4 +1,5 @@
 /** Friends manager helpers: local notes/tags, filter, sort, group, CSV. Pure. */
+import { csvCell } from './download';
 import { isOnline, type FeedEvent } from './watch';
 import type { FriendRequest, Member, PresenceStatus } from './types';
 
@@ -172,8 +173,6 @@ export function splitRequests(reqs: FriendRequest[], me: string | null, members:
   }
   return { incoming, outgoing };
 }
-
-const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 export function toCsv(list: FriendRow[], orgsOf: (m: Member) => { sid: string }[] = () => []): string {
   const head = ['displayname', 'nickname', 'id', 'status', 'orgs', 'added', 'tags', 'note'];

@@ -8,7 +8,7 @@
  * - *Whole collection*: every listing of the collection in one table with the same filters (reads all its pages).
  * - A product page: each variant (upgrade from …, insurance) with its RSI price, markup and whether you own it.
  */
-import { buybackItem, catalogItem, gameShipsItem, getSettings, hangarItem, impoundCacheItem, impoundViewItem, paintCatalogItem, paintSeenItem, priceHistoryItem, settingsItem } from '@/lib/settings';
+import { buybackItem, catalogItem, gameShipsItem, getSettings, hangarItem, impoundCacheItem, impoundViewItem, paintCatalogItem, paintSeenItem, priceHistoryItem, privacyItem, settingsItem } from '@/lib/settings';
 import { withArchive } from '@/lib/price-history';
 import { bg } from '@/lib/messages';
 import { ownedCcus } from '@/lib/ccu';
@@ -27,6 +27,7 @@ import {
   paidLabel,
   pageOf,
   parseSku,
+  pickVariant,
   priceCtx,
   productFromPage,
   putProducts,
@@ -44,7 +45,7 @@ import {
   type SkuKind,
 } from '@/lib/impound';
 import type { CatalogShip } from '@/lib/store';
-import { applyView, badge, capSelect, configureMarket, contentsTiles, el, extras, thumbEl, filterChips, market, money, paintToolbar, pct, signed, sortSelect, syncToolbar, tone, viewChanged } from '@/lib/market-dom';
+import { acct, acctAll, applyView, badge, capSelect, configureMarket, contentsTiles, el, extras, isolate, mine, mineName, releaseCards, setDimmed, thumbEl, filterChips, market, money, paintToolbar, pct, signed, sortSelect, syncToolbar, tone, viewChanged } from '@/lib/market-dom';
 import css from './style.css?inline';
 
 let ships: CatalogShip[] = [];
@@ -61,13 +62,12 @@ export default defineContentScript({
   runAt: 'document_idle',
   async main(ctx) {
     if (!(await getSettings()).impound) return;
-    const style = document.createElement('style');
-    style.id = 'rsiplus-imp-style';
-    style.textContent = css;
-    (document.head ?? document.documentElement).append(style);
 
     const saved = await impoundViewItem.getValue();
     configureMarket({
+      css,
+      // Fail closed: unset (no hub / popup opened since the update carried the flag over) masks until it is known.
+      privacy: (await privacyItem.getValue()) !== false,
       store: 'The Impound',
       // The search text starts empty on each page: kept, it silently hid most of the next page's results.
       view: { ...market.view, ...(saved ?? {}), f: { ...NO_IMP_FILTER, ...(saved?.f ?? {}), q: '' } },
@@ -79,7 +79,17 @@ export default defineContentScript({
     await loadData();
     for (const it of [catalogItem, paintCatalogItem, hangarItem, buybackItem, gameShipsItem, priceHistoryItem, paintSeenItem] as const) it.watch(() => loadData().then(schedule));
     settingsItem.watch(async () => {
-      if (!(await getSettings()).impound) document.querySelectorAll('.rp-imp').forEach((n) => n.remove());
+      if ((await getSettings()).impound) return;
+      document.querySelectorAll('.rp-imp').forEach((n) => n.remove());
+      releaseCards();
+    });
+    // Screenshare mode switched in the hub / popup: every badge, the product panel and an open table redraw.
+    privacyItem.watch((on) => {
+      if ((on !== false) === market.privacy) return;
+      configureMarket({ privacy: on !== false });
+      dataVer++;
+      for (const f of market.onChange) f();
+      schedule();
     });
 
     let timer = 0;
@@ -225,6 +235,31 @@ function rowFor(handle: string): ImpRow | null {
   const p = cache[handle]?.p;
   return p ? rowOf(p, pctx, own) : null;
 }
+/**
+ * The row of the variant anyone is shown (cheapest, not "cheapest from a hull you own"): what `badge` draws as plain
+ * text, so the store page can't tell from it which ship you own. `r` itself when that is the same variant.
+ */
+function publicRow(r: ImpRow): ImpRow {
+  const v = pickVariant(r.product);
+  return v && v.id !== r.variant.id ? (rowOf(r.product, pctx, own, v) ?? r) : r;
+}
+
+/**
+ * What each card / preview shows now, by the card (the store's element), and the host holding it. Kept here, not as a
+ * data attribute: the key holds your owned label, and the store's page can read its own elements.
+ */
+const painted = new WeakMap<HTMLElement, { host: HTMLElement; key: string }>();
+function repaint(card: HTMLElement, key: string, place: (host: HTMLElement) => void, tag: 'div' | 'span', draw: () => HTMLElement | null) {
+  const cur = painted.get(card);
+  if (cur?.key === key && cur.host.isConnected && card.contains(cur.host)) return;
+  cur?.host.remove();
+  painted.delete(card);
+  const box = draw();
+  if (!box) return;
+  const host = isolate(box, tag);
+  place(host);
+  painted.set(card, { host, key });
+}
 
 /** RSI price line under each card's price, owned marks, then the toolbar's filter and order. */
 function paintCards(cards: HTMLElement[]) {
@@ -232,16 +267,15 @@ function paintCards(cards: HTMLElement[]) {
   for (const [card, r] of rows) {
     const meta = card.querySelector('.grid-product__meta') ?? card.querySelector('.grid-product__content');
     if (!meta) continue;
-    const key = r ? [r.variant.id, r.variant.price, r.rsi.cents, r.own.label, market.view.dimOwned, r.deal?.tier, r.status.sold, r.status.last?.at, r.buyback?.cents, !!r.buyback].join('|') : 'none';
-    let box = meta.querySelector<HTMLElement>(':scope > .rp-imp-card');
-    card.classList.toggle('rp-imp-owned', !!r?.own.owned && market.view.dimOwned);
-    if (box?.dataset.key === key) continue;
-    box?.remove();
-    box = el('div', 'rp-imp rp-imp-card');
-    box.dataset.key = key;
-    if (!r) box.append(el('span', 'rp-imp-muted', ships.length ? 'RSI+ …' : 'RSI+: open the RSI+ hub once to load RSI prices'));
-    else badge(box, r);
-    meta.append(box);
+    const pub = r && publicRow(r);
+    const key = r && pub ? [r.variant.id, r.variant.price, r.rsi.cents, pub.variant.id, pub.rsi.cents, r.own.label, r.own.paid?.cents, market.privacy, pub.deal?.tier, pub.status.sold, pub.status.last?.at, r.buyback?.cents, !!r.buyback].join('|') : 'none';
+    setDimmed(card, !!r?.own.owned && market.view.dimOwned);
+    repaint(card, key, (h) => meta.append(h), 'div', () => {
+      const box = el('div', 'rp-imp rp-imp-card');
+      if (!r) box.append(el('span', 'rp-imp-muted', ships.length ? 'RSI+ …' : 'RSI+: open the RSI+ hub once to load RSI prices'));
+      else badge(box, r, false, pub!);
+      return box;
+    });
   }
   applyView(rows);
 }
@@ -268,18 +302,15 @@ function miniCards(): Map<HTMLElement, string> {
 function paintMinis(cards: Map<HTMLElement, string>) {
   for (const [card, h] of cards) {
     const r = rowFor(h);
-    const key = r ? [r.variant.id, r.rsi.cents, r.own.label, r.own.paid?.cents, r.deal?.tier, r.status.sold].join('|') : 'none';
-    let box = card.querySelector<HTMLElement>(':scope .rp-imp-mini');
-    if (box?.dataset.key === key) continue;
-    box?.remove();
-    if (!r) continue;
-    box = el('span', 'rp-imp rp-imp-mini');
-    box.dataset.key = key;
-    badge(box, r, true);
-    if (!box.childElementCount) continue;
+    const pub = r && publicRow(r);
+    const key = r && pub ? [r.variant.id, r.rsi.cents, pub.variant.id, pub.rsi.cents, r.own.label, r.own.paid?.cents, market.privacy, pub.deal?.tier, pub.status.sold].join('|') : 'none';
     const price = card.querySelector('.money')?.closest('[class*="price"]') ?? card.querySelector('.money');
-    if (price) price.after(box);
-    else card.append(box);
+    repaint(card, key, (host) => (price ? price.after(host) : card.append(host)), 'span', () => {
+      if (!r) return null;
+      const box = el('span', 'rp-imp rp-imp-mini');
+      badge(box, r, true, pub!);
+      return box.childElementCount ? box : null;
+    });
   }
 }
 
@@ -304,6 +335,7 @@ function packRowFor(r: ImpRow, span: number): HTMLTableRowElement {
   const td = el('td', '');
   td.colSpan = span;
   td.append(contentsTiles(r.own.contents ?? [], r.variant.price, r.own.partial?.of));
+  acctAll(td);
   tr.append(td);
   return tr;
 }
@@ -339,13 +371,15 @@ async function openTable(coll: string | null) {
   const body = el('div', 'rp-imp-tablewrap');
   panel.append(head, tools, filterChips(false), body, pager);
   ov.append(panel);
+  const host = isolate(ov, 'div', true, true);
   let page = 0;
   let list: ImpProduct[] = [];
   const render = () => {
     const rows = sortRows(filterRows(list.map((p) => rowOf(p, pctx, own)).filter((r): r is ImpRow => !!r), { ...market.view.f, q: q.value }), market.view.sort);
     const pages = Math.max(1, Math.ceil(rows.length / TABLE_PAGE));
     page = Math.min(page, pages - 1);
-    status.textContent = list.length ? `${rows.length} of ${list.length} listings` : status.textContent;
+    // How many pass the filters follows what you own (Owned only …): drawn by `acct`, like the rows and the pager.
+    if (list.length) status.replaceChildren(acct(`${rows.length} of ${list.length} listings`));
     const t = el('table', 'rp-imp-table');
     const hr = el('tr', '');
     const cols: [string, ImpSort | null][] = [['Listing', 'title'], ['Kind', null], ['The Impound', 'price'], ['RSI', null], ['Markup', 'markup-pct'], ['Deal · RSI · buyback', null], ['You', null], ['Stock', null]];
@@ -380,7 +414,9 @@ async function openTable(coll: string | null) {
             tr.after(packRow);
             openPacks.add(r.product.handle);
           }
-          exp.textContent = `${packRow ? '▾' : '▸'} ${r.own.partial?.of ?? inside.length} inside`;
+          const label = `${packRow ? '▾' : '▸'} ${r.own.partial?.of ?? inside.length} inside`;
+          exp.replaceChildren(acct(label));
+          exp.setAttribute('aria-label', label);
           exp.setAttribute('aria-expanded', String(!!packRow));
         });
         txt.append(exp);
@@ -400,6 +436,9 @@ async function openTable(coll: string | null) {
       );
       tb.append(tr);
     }
+    // Which listings are here, and in what order, follows your filters (Hide owned, In my buyback …): every row's text
+    // is drawn by `acct`, so the store page can't `window.find` it.
+    acctAll(tb);
     t.append(tb);
     body.replaceChildren(list.length && !rows.length ? el('div', 'rp-imp-muted', 'Nothing matches: loosen the search or filters.') : t);
     body.scrollTop = 0;
@@ -411,7 +450,7 @@ async function openTable(coll: string | null) {
         b.addEventListener('click', () => ((page = to), render()));
         return b;
       };
-      pager.append(btn('« First', 0, page === 0), btn('‹ Prev', page - 1, page === 0), el('span', 'rp-imp-muted', `Page ${page + 1} of ${pages} · ${page * TABLE_PAGE + 1}–${Math.min(rows.length, (page + 1) * TABLE_PAGE)} of ${rows.length}`), btn('Next ›', page + 1, page >= pages - 1), btn('Last »', pages - 1, page >= pages - 1));
+      pager.append(btn('« First', 0, page === 0), btn('‹ Prev', page - 1, page === 0), acct(`Page ${page + 1} of ${pages} · ${page * TABLE_PAGE + 1}–${Math.min(rows.length, (page + 1) * TABLE_PAGE)} of ${rows.length}`, 'rp-imp-muted'), btn('Next ›', page + 1, page >= pages - 1), btn('Last »', pages - 1, page >= pages - 1));
     }
   };
   const onChange = () => ((page = 0), render());
@@ -420,13 +459,13 @@ async function openTable(coll: string | null) {
   market.onChange.add(onChange);
   closeTable = () => {
     market.onChange.delete(onChange);
-    ov.remove();
+    host.remove();
     closeTable = null;
   };
   close.addEventListener('click', () => closeTable?.());
   ov.addEventListener('click', (e) => e.target === ov && closeTable?.());
   ov.addEventListener('keydown', (e) => e.key === 'Escape' && closeTable?.());
-  document.body.append(ov);
+  document.body.append(host);
   syncToolbar();
   q.focus();
   list = await listProducts(coll, (n) => (status.textContent = `Reading… ${n} listings`));
@@ -443,6 +482,8 @@ function selectedVariant(): number | null {
   return sel?.value ? Number(sel.value) : null;
 }
 
+/** The product panel's host and what it shows (the key stays out of the page: see `painted`). */
+let product: { host: HTMLElement; key: string } | null = null;
 function paintProduct() {
   const handle = handleFromUrl(location.pathname);
   if (!handle) return;
@@ -452,11 +493,10 @@ function paintProduct() {
   const sel = selectedVariant() ?? p.variants[0]?.id ?? null;
   const rows = p.variants.map((v) => ({ v, info: parseSku(v.sku), rsi: rsiPrice(p, v, pctx), own: ownershipFull(p, v, own, pctx) }));
   const key = [handle, sel, dataVer, ships.length, own.hulls.size, own.ccus.length, rows.map((r) => r.v.price).join(',')].join('|');
-  let box = document.querySelector<HTMLElement>('.rp-imp-product');
-  if (box?.dataset.key === key) return;
-  box?.remove();
-  box = el('div', 'rp-imp rp-imp-product');
-  box.dataset.key = key;
+  if (product?.key === key && product.host.isConnected) return;
+  product?.host.remove();
+  product = null;
+  const box = el('div', 'rp-imp rp-imp-product');
   const cur = rows.find((r) => r.v.id === sel) ?? rows[0]!;
   const m = markup(cur.v.price, cur.rsi);
   const head = el('div', 'rp-imp-row');
@@ -468,10 +508,10 @@ function paintProduct() {
   } else head.append(el('span', 'rp-imp-muted', ships.length ? 'No RSI price to compare for this one' : 'Open the RSI+ hub once to load RSI prices'));
   box.append(head);
   if (cur.rsi.basis) box.append(el('div', 'rp-imp-muted', cur.rsi.basis + (cur.info.kind === 'ship' || cur.info.kind === 'pack' ? '. LTI, original-concept extras and availability are not priced in.' : '')));
-  if (cur.own.label) box.append(el('div', `rp-imp-own ${cur.own.owned || cur.own.haveTo ? '' : 'part'}`, `${cur.own.owned || cur.own.haveTo ? '✓' : cur.own.partial ? '◐' : '↑'} ${cur.own.label}`));
+  if (cur.own.label) box.append(acct(`${cur.own.owned || cur.own.haveTo ? '✓' : cur.own.partial ? '◐' : '↑'} ${cur.own.label}`, `rp-imp-own ${cur.own.owned || cur.own.haveTo ? '' : 'part'}`, 'div'));
   if (cur.own.paid) {
-    const pd = el('div', 'rp-imp-muted', `${paidLabel(cur.own.paid, money)[0]!.toUpperCase()}${paidLabel(cur.own.paid, money).slice(1)}: ${cur.own.paid.pledge} (melt value)`);
-    box.append(pd);
+    const paid = paidLabel({ ...cur.own.paid, pledge: mineName(cur.own.paid.pledge) }, mine);
+    box.append(acct(`${paid[0]!.toUpperCase()}${paid.slice(1)}: ${mineName(cur.own.paid.pledge)} (melt value)`, 'rp-imp-muted', 'div'));
   }
   if (cur.own.contents?.length) {
     box.append(el('div', 'rp-imp-muted', 'Inside, as RSI+ reads the listing (pictures and prices from RSI):'), contentsTiles(cur.own.contents, cur.v.price, cur.own.partial?.of));
@@ -482,7 +522,7 @@ function paintProduct() {
     extras(ex, curRow);
     if (ex.childElementCount) box.append(ex);
   }
-  if (!cur.own.label && !market.hasHangar) box.append(el('div', 'rp-imp-muted', 'Owned marks need your hangar: load Pledges in the RSI+ hub once.'));
+  if (!cur.own.label && !market.hasHangar) box.append(acct('Owned marks need your hangar: load Pledges in the RSI+ hub once.', 'rp-imp-muted', 'div'));
 
   if (rows.length > 1) {
     const usable = rows.filter((r) => r.info.kind === 'ccu' && r.own.haveFrom);
@@ -509,11 +549,17 @@ function paintProduct() {
       tr.lastElementChild!.append(pick);
       tb.append(tr);
     }
+    // Your column, and the options you can use listed first: the rows' text is drawn by `acct`.
+    acctAll(tb);
     t.append(tb);
     const det = el('details', 'rp-imp-variants');
     det.open = rows.length <= 12 || usable.length > 0;
-    det.append(el('summary', '', `All ${rows.length} options${usable.length ? ` · ${usable.length} from ships you own (listed first)` : ''}`), t);
+    const sum = el('summary', '', `All ${rows.length} options`);
+    // A slot of the same width whether or not you own a from-ship (style.css): its width isn't a tell either.
+    sum.append(acct(usable.length ? ` · ${usable.length} from ships you own (listed first)` : ''));
+    det.append(sum, t);
     box.append(det);
   }
-  host.after(box);
+  product = { host: isolate(box), key };
+  host.after(product.host);
 }

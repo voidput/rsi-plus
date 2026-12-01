@@ -2,7 +2,7 @@ import * as api from '@/lib/api';
 import { normThread } from '@/lib/capture';
 import { appendLog, blankNote, markRemoved, noteEvents, partyActive, partyEvent, partyTargets, requestEvents, touchNotes, type PartyLogEntry } from '@/lib/friends';
 import { respond, type BgRequest, type BgResponses, type BulkResult, type HubTab } from '@/lib/messages';
-import { citizenOrgsUrl, ORG_TTL, parseCitizenOrgs, type OrgCache } from '@/lib/orgs';
+import { citizenOrgsUrl, mergeOrgCache, ORG_TTL, ownEntry, parseCitizenOrgs, type OrgCache } from '@/lib/orgs';
 import {
   feedItem,
   friendNotesItem,
@@ -417,13 +417,14 @@ function capOrgs(c: OrgCache): OrgCache {
 /** Fetch citizen org pages for the given nicknames (stale/missing only unless forced), ~1 req/s. One cache write per call (the hub sends batches of 10). */
 async function orgs(nicknames: string[], force: boolean): Promise<OrgCache> {
   const cache = await orgCacheItem.getValue();
-  const fetched: OrgCache = {};
+  // Keys are other players' handles: null-prototype so a `__proto__` handle is an own key (see mergeOrgCache).
+  const fetched: OrgCache = Object.create(null);
   const now = Date.now();
-  const out: OrgCache = {};
+  const out: OrgCache = Object.create(null);
   let first = true;
   for (const nick of nicknames) {
     const key = nick.toLowerCase();
-    const hit = cache[key];
+    const hit = ownEntry(cache, key);
     if (hit && !force && now - hit.at < ORG_TTL) {
       out[key] = hit;
       continue;
@@ -439,7 +440,7 @@ async function orgs(nicknames: string[], force: boolean): Promise<OrgCache> {
     fetched[key] = out[key]!;
   }
   // Re-read before writing: another batch may have landed meanwhile.
-  if (Object.keys(fetched).length) await orgCacheItem.setValue(capOrgs({ ...(await orgCacheItem.getValue()), ...fetched }));
+  if (Object.keys(fetched).length) await orgCacheItem.setValue(capOrgs(mergeOrgCache(await orgCacheItem.getValue(), fetched)));
   return out;
 }
 
@@ -450,7 +451,7 @@ async function intelPlayer(handle: string, force: boolean): Promise<PlayerLookup
   const key = handle.toLowerCase();
   const now = Date.now();
   const cache = await intelCacheItem.getValue();
-  let hit = cache.citizens[key];
+  let hit = ownEntry(cache.citizens, key);
   if (force || !isFresh(hit, now)) {
     try {
       const res = await fetch(`${RSI_ORIGIN}/citizens/${encodeURIComponent(handle)}`, { credentials: 'omit' });

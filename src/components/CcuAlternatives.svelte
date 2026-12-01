@@ -7,6 +7,7 @@
   import { planAlternatives, STORE_START, type Alternative, type OwnedCcu, type Plan, type PlanOptions } from '@/lib/ccu';
   import { shipName } from '@/lib/ccu-ui';
   import { usd, type CatalogShip } from '@/lib/store';
+  import { ownUsd } from '@/lib/privacy.svelte';
   import { Button } from '@/components/ui/button';
   import { Badge } from '@/components/ui/badge';
   import TipButton from './TipButton.svelte';
@@ -61,7 +62,7 @@
                 {route(a.plan)}
               </span>
               <span class="text-muted-foreground text-[11px] tabular-nums">
-                {usd(a.plan.total)} total · {usd(a.plan.cash)} new money{a.plan.paid ? ` · ${usd(a.plan.paid)} of your CCUs used` : ''}{a.plan.waits ? ` · ${a.plan.waits} waiting` : ''} ·
+                {usd(a.plan.total)} total · {usd(a.plan.cash)} new money{a.plan.paid ? ` · ${ownUsd(a.plan.paid)} of your CCUs used` : ''}{a.plan.waits ? ` · ${a.plan.waits} waiting` : ''} ·
                 {#if diff(a.plan) > 0}<span class="text-warning">+{usd(diff(a.plan))} more than this chain</span>{:else if diff(a.plan) < 0}<span class="text-success">{usd(-diff(a.plan))} less than this chain</span>{:else}same price{/if}
               </span>
             </div>
