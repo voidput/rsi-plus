@@ -5,6 +5,7 @@
  * prefix stripped), `lti`, `warbond`, `entity_type: 'ship'`, `pledge_id/name/date/cost`, plus `insurance` when the pledge lists
  * one. `starOrgRows` adds `acquired` and the ships you have only in the game, and leaves out `pledge_date`, for StarOrg Tools. Pure; UI in ShipsPanel / HangarPanel.
  */
+import { csvCell, csvText } from './download';
 import type { Pledge } from './hangar';
 import type { GameShip } from './items';
 import { matchShip, type CatalogShip } from './store';
@@ -128,12 +129,12 @@ export function starOrgRows(pledges: Pledge[], game: GameShip[], ships: CatalogS
   return out.sort(byMakerShipPledge);
 }
 
-const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+const q = (s: string) => `"${csvText(s).replace(/"/g, '""')}"`;
 
 /** HangarXPLOR's CSV: `Manufacturer, Ship, Lti, Warbond, ID, Pledge, Cost, Date` (quoted properly, unlike the original). */
 export function xplorCsv(rows: XplorRow[]): string {
   const head = 'Manufacturer,Ship,Lti,Warbond,ID,Pledge,Cost,Date';
-  return [head, ...rows.map((r) => [q(r.manufacturer_name), q(r.ship_name), r.lti, r.warbond, r.pledge_id, q(r.pledge_name), q(r.pledge_cost), q(r.pledge_date)].join(','))].join('\n') + '\n';
+  return [head, ...rows.map((r) => [q(r.manufacturer_name), q(r.ship_name), r.lti, r.warbond, csvCell(r.pledge_id), q(r.pledge_name), q(r.pledge_cost), q(r.pledge_date)].join(','))].join('\n') + '\n';
 }
 
 /** One line per hull, "Maker Ship", for pasting into tools that take a plain list. */

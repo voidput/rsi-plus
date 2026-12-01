@@ -7,6 +7,7 @@
  * login (an OIDC bearer token in the page's own storage). So "notify" means "when an Issue Council page you open shows
  * a tracked issue changed" — nothing arrives while no Issue Council tab is open.
  */
+import { csvCell } from './download';
 import type { FeedEvent } from './watch';
 
 export const IC_ORIGIN = 'https://issue-council.robertsspaceindustries.com';
@@ -373,7 +374,6 @@ export function facetCounts(list: IcIssue[], key: (i: IcIssue) => string | undef
   return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
-const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 /** CSV of the hub view: code, title, status, contributions, category, relations, last seen (ISO), url, note. */
 export function issuesCsv(list: IcIssue[]): string {
   const head = ['code', 'title', 'status', 'contributions', 'category', 'relations', 'last_seen', 'url', 'note'];

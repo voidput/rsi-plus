@@ -113,6 +113,7 @@ export interface BuybackItem {
   url: string | null;
 }
 
+import { csvCell } from './download';
 import { text, textNodes } from './dom';
 import { parseAmount, parseMoney, r2 } from './money';
 export { parseMoney };
@@ -505,10 +506,8 @@ export function totals(list: Pledge[]): HangarTotals {
   };
 }
 
-export const cell = (v: unknown) => {
-  const s = String(v ?? '');
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
+/** The shared CSV cell (hangar, items, CCU exports). */
+export const cell = csvCell;
 
 export function hangarCsv(list: Pledge[]): string {
   const head = ['id', 'name', 'type', 'value_usd', 'date', 'ships', 'lti', 'insurance', 'warbond', 'giftable', 'meltable', 'upgrade_from', 'upgrade_to', 'melt_currency', 'buyback', 'nickname'];
