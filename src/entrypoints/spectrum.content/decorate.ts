@@ -276,7 +276,13 @@ function paintPatchNotes() {
   const body = first ? (ownChild<HTMLElement>(first, '.body-content-blocks') ?? ownChild<HTMLElement>(first, '.content-blocks')) : null;
   if (!build || !body || !s.settings.issueCouncil) return void document.querySelector('.sp-pn-bar')?.remove();
   const mine = tracked(s.ic);
-  const key = `${slug}|${mine.map((i) => i.code).join(',')}|${body.textContent?.length ?? 0}`;
+  // Any user can title a thread like patch notes: only a staff-authored one may raise a Feed event / notification (and so
+  // take its dedup key). Not tracked_post_role_id: a staff reply in a user's thread sets it. The post scanned is the first
+  // on screen, which need not be the thread's opening post (a later page, a deep link): it must be by that staff author
+  // too. The in-page marks stay ungated: they only point at what the post the user is reading already says.
+  const author = t?.member?.isGM ? t.member.nickname?.toLowerCase() : undefined;
+  const official = !!author && nicknameOf(first!)?.nickname.toLowerCase() === author;
+  const key = `${slug}|${mine.map((i) => i.code).join(',')}|${body.textContent?.length ?? 0}|${official}`;
   if (body.dataset.spPn === key) return;
   body.dataset.spPn = key;
   for (const n of body.querySelectorAll('.sp-pn-tag')) n.remove();
@@ -307,7 +313,7 @@ function paintPatchNotes() {
     tag.rel = 'noopener';
     tag.title = i ? `${i.title}${i.status ? ` (${statusLabel(i.status)})` : ''}${f.how === 'maybe' ? '\nMatched by title words only: may be a different issue' : ''}` : f.code;
     line.append(tag);
-    if (f.how === 'code' && f.section === 'fixed' && i && s.settings.icPatchNotify && !notified.has(`${f.code}|${build.version}`)) {
+    if (official && f.how === 'code' && f.section === 'fixed' && i && s.settings.icPatchNotify && !notified.has(`${f.code}|${build.version}`)) {
       notified.add(`${f.code}|${build.version}`);
       browser.runtime.sendMessage({ type: 'ic:events', events: [fixedEvent(i, { subject: t!.subject, url: location.href, version: `${build.version} ${build.env}` }, Date.now())] }).catch(() => {});
     }
