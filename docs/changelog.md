@@ -1,11 +1,13 @@
 ---
 title: Changelog
 tags: [changelog]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 # Changelog
 
 ## Unreleased
+
+## 0.29.0 — 2026-12-05
 - Org lookup: a player's card now says when RSI lists them as on probation, with the end date and reason from RSI's notice on their profile (*On probation until 2033-11-14 20:15 UTC for misconduct*).
 - Org lookup: each org on a player's card links to its RSI page, and to the Discord invite the org posted there. Looking a player up now also reads their main org's public page (one more request, cached 24 h) for that invite; an affiliate's invite shows once you have looked that org up.
 

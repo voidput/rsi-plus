@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.29.0](https://github.com/voidput/rsi-plus/compare/v0.28.1...v0.29.0) (2026-12-05)
+
+
+### Features
+
+* **intel:** probation notice and org links on the player lookup ([83ad39d](https://github.com/voidput/rsi-plus/commit/83ad39d49d4978df35d7c8615b412ee4fe096153))
+* **intel:** probation notice and org page / Discord links on the player lookup ([9cfa049](https://github.com/voidput/rsi-plus/commit/9cfa0495a13337753a41ff6f52af06761679456d))
+
+
+### Bug Fixes
+
+* **deps:** bump ws to 8.23.1 (GHSA-37g9-w4hg-h9qr) ([15ff0a2](https://github.com/voidput/rsi-plus/commit/15ff0a2a8862f83bfb3b089f4bccbe71cd98b03f))
+
 ## [0.28.1](https://github.com/voidput/rsi-plus/compare/v0.28.0...v0.28.1) (2026-12-01)
 
 
