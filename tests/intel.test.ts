@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanName, decodeEntities } from '@/lib/orgs';
 import fs from 'node:fs';
-import { addSuspect, cachedLookups, importSuspects, removeSuspect, spectrumPostsUrl, suspectedMembers, suspectedOrgs, exportIntel, filterIntel, importIntel, intelKey, parseCitizen, parseDiscord, parseLookup, parseMembers, parseOrg, removeTag, setTag, threatOf, touchRecent, NO_INTEL_CACHE, type Intel } from '@/lib/intel';
+import { addSuspect, cachedLookups, importSuspects, removeSuspect, spectrumPostsUrl, suspectedMembers, suspectedOrgs, exportIntel, filterIntel, importIntel, intelKey, parseCitizen, parseDiscord, parseLookup, parseMembers, parseOrg, parseProbation, probationText, removeTag, setTag, threatOf, touchRecent, NO_INTEL_CACHE, type Intel } from '@/lib/intel';
 
 const fx = (f: string) => fs.readFileSync(`tests/fixtures/${f}`, 'utf8');
 
@@ -18,6 +18,18 @@ describe('RSI pages (saved 2026-11)', () => {
       avatar: 'https://robertsspaceindustries.com/media/xwieorwkut4w3r/heap_infobox/Stamp.png',
     });
     expect(parseCitizen('<html>no profile</html>')).toBeNull();
+  });
+  it('probation notice', () => {
+    const page = fx('intel-citizen.html');
+    expect(parseProbation(page)).toBeNull();
+    expect(parseCitizen(page)).not.toHaveProperty('probation');
+    const notice = '<div class="probation">\n  This citizen is currently on probation until <strong>2033-11-14 20:15 UTC</strong>\n for misconduct.</div>';
+    const on = parseCitizen(page.replace('<div class="profile-content', `${notice}<div class="profile-content`));
+    expect(on?.probation).toEqual({ until: '2033-11-14 20:15 UTC', reason: 'misconduct' });
+    expect(probationText(on!.probation!)).toBe('On probation until 2033-11-14 20:15 UTC for misconduct');
+    expect(parseProbation('This citizen is currently on probation.')).toEqual({ until: null, reason: null });
+    expect(parseProbation('This citizen is currently on probation for spamming &amp; abuse.')).toEqual({ until: null, reason: 'spamming & abuse' });
+    expect(parseProbation('<script>var t = "This citizen is currently on probation.";</script>')).toBeNull();
   });
   it('org page', () => {
     expect(parseOrg(fx('intel-org.html'))).toEqual({

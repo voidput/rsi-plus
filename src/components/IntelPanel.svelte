@@ -21,6 +21,7 @@
     suspectedOrgs,
     intelKey,
     parseLookup,
+    probationText,
     setTag,
     spectrumPostsUrl,
     tagLabel,
@@ -276,6 +277,9 @@
         </div>
       </Card.Header>
       <Card.Content class="grid gap-4">
+        {#if c.probation}
+          <div class={cn('rounded-md border p-3 text-sm', TAG_TONE.caution)} role="note">{probationText(c.probation)} (RSI's notice on their profile).</div>
+        {/if}
         {#if threat?.reasons.length}
           <div class={cn('grid gap-1 rounded-md border p-3 text-sm', threat.tag && TAG_TONE[threat.tag])}>
             {#each threat.reasons as r}<span>{r.text}</span>{/each}
@@ -298,8 +302,15 @@
                       <Table.Cell colspan={3} class="text-muted-foreground">{o.main ? 'Main org' : 'Affiliation'} hidden by the player (RSI shows REDACTED)</Table.Cell>
                     {:else}
                       <Table.Cell class="whitespace-normal">
-                        <button class={cn(LINK_QUIET, 'text-left')} onclick={() => lookOrg(o.sid)}>{o.name}</button>
+                        {@const invites = ownEntry(cache.orgs, o.sid.toUpperCase())?.org?.discord}
+                        <button class={cn(LINK_QUIET, 'text-left')} title="Look this org up here" onclick={() => lookOrg(o.sid)}>{o.name}</button>
                         <span class="text-muted-foreground block text-xs">[{o.sid}] · {o.main ? 'main' : 'affiliate'}{o.rank ? ` · ${o.rank}` : ''}{o.members != null ? ` · ${fmtNum(o.members)} members` : ''}</span>
+                        <span class="flex flex-wrap gap-x-3 text-xs">
+                          <a class={LINK_QUIET} href={`${RSI}/orgs/${encodeURIComponent(o.sid)}`} target="_blank" rel="noopener">RSI org page ↗</a>
+                          {#each Array.isArray(invites) ? invites : [] as d (d)}
+                            <a class={LINK_QUIET} href={d} target="_blank" rel="noopener noreferrer" title="Discord invite from the org's RSI page">{d.replace('https://', '')} ↗</a>
+                          {/each}
+                        </span>
                       </Table.Cell>
                       <Table.Cell class="w-0"><IntelTagEditor kind="org" id={o.sid} name={o.name} compact /></Table.Cell>
                     {/if}

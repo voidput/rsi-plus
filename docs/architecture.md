@@ -1,7 +1,7 @@
 ---
 title: Architecture
 tags: [architecture]
-updated: 2026-11-14
+updated: 2026-12-04
 ---
 # Architecture
 
@@ -248,6 +248,7 @@ Optional one-click hangar sync to [StarOrg Tools](https://starorg.tools). Opt-in
 
 ## Org lookup (`src/lib/intel.ts`, `IntelPanel.svelte`, hub `#intel`)
 - Lookups run in the background (`intel:player`, `intel:org`, `intel:members`): `GET /citizens/<handle>`, `GET /orgs/<SID>`, `POST /api/orgs/getOrgMembers` (32 a page), parsed with regexes (`parseCitizen`, `parseOrg`, `parseMembers`; the service worker has no DOMParser). Public RSI pages only. `parseDiscord` adds `OrgInfo.discord`: Discord invites found in the org's part of the page (`#organization` up to the footer; `discord.gg/<code>`, `discord.com/invite/<code>`, `discordapp.com/invite/<code>`, as a link or plain text), deduplicated, at most 5, each rebuilt as `https://discord.gg/<code>` from the code alone. The org card shows them as ordinary links; RSI+ never requests them.
+- Player card extras: `parseProbation` reads RSI's notice ("This citizen is currently on probation until … for ….") from the citizen page's text into `Citizen.probation {until, reason}` (shown via `probationText`; markup-independent, not yet checked against a live page). `intel:player` also reads the main org's page (`readOrg`, into `intelCache.orgs` without a *Recent* entry) so the card can link each org's RSI page and, from the cached `OrgInfo.discord`, its Discord invites.
 - `local:intelCache`: citizens, orgs, member pages and the recent list, fresh for 24 h (`INTEL_TTL`), capped at 500 (`INTEL_MAX`); *Refresh* passes `force`. *Clear cache (n)* (`cachedLookups`) empties the whole item; `local:intel`, `local:intelSuspects` and the org cache shared with Friends (players' org lists) are left alone.
 - `local:intel` (this browser, not per account): `player:<handle lower>` / `org:<SID>` → `{tag, note?, labels?, updatedAt, source?}`, tags `hostile` / `caution` / `neutral` / `friendly` / `ally`. `threatOf(handle, orgs, intel)` gives a player's flag from their own tag or their orgs' tags.
 - Suspected orgs (`local:intelSuspects`, `intelSuspectsItem`, this browser): `<handle lower>|<SID>` → `Suspect {handle, sid, name?, at, source?}` (`addSuspect` validates handle and SID, `removeSuspect`, `suspectedOrgs`, `suspectedMembers`). Your guess that a player is in an org RSI doesn't list for them (REDACTED / hidden). `threatOf(handle, orgs, intel, suspects)` treats a suspected org like a membership once that org is tagged, with `guess: true` on the reason ("suspected member of … your guess"); skipped when RSI lists the org; at the same tag a listed membership sorts first; a player tag still wins. Chips and badges add `?` after the SID. Kept apart from `local:intel` so a guess needs no tag on the player. Export adds a `suspects` array to the same file (`exportIntel`); `importSuspects` adds the ones you lack, never overwrites.
