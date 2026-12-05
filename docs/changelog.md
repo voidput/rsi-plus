@@ -1,11 +1,13 @@
 ---
 title: Changelog
 tags: [changelog]
-updated: 2026-12-01
+updated: 2026-12-04
 ---
 # Changelog
 
 ## Unreleased
+- Org lookup: a player's card now says when RSI lists them as on probation, with the end date and reason from RSI's notice on their profile (*On probation until 2033-11-14 20:15 UTC for misconduct*).
+- Org lookup: each org on a player's card links to its RSI page, and to the Discord invite the org posted there. Looking a player up now also reads their main org's public page (one more request, cached 24 h) for that invite; an affiliate's invite shows once you have looked that org up.
 
 ## 0.28.1 — 2026-12-01
 - The Impound: what RSI+ adds next to a listing (owned marks, what you paid and the pledge it came in, buyback matches) is now drawn so the store's own page scripts cannot read it, and no longer changes the store's own card markup. The store page can still see that an RSI+ box is there, how many lines it has, and which cards you dim or hide: [PRIVACY.md](../PRIVACY.md) lists it. Your browser's find-in-page no longer matches those lines; the *Whole collection* table has its own search box.

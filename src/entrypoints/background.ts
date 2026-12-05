@@ -47,7 +47,7 @@ import { threadUrl } from '@/lib/types';
 import { channelEvents, friendEvents, keywordsFor, mergeEvents, threadEvents, type FeedEvent } from '@/lib/watch';
 import { IC_HOSTS } from '@/lib/issue-council';
 import { IMPOUND_HOSTS } from '@/lib/impound';
-import { MEMBERS_PAGE, RSI as RSI_ORIGIN, isFresh, parseCitizen, parseMembers, parseOrg, touchRecent, type OrgLookup, type PlayerLookup } from '@/lib/intel';
+import { MEMBERS_PAGE, RSI as RSI_ORIGIN, isFresh, parseCitizen, parseMembers, parseOrg, touchRecent, type IntelCache, type OrgLookup, type PlayerLookup } from '@/lib/intel';
 
 const ALARM = 'spectrumplus:poll';
 /** Runtime-registered Issue Council content script (entrypoints/issue-council.content, `registration: 'runtime'`). */
@@ -462,24 +462,29 @@ async function intelPlayer(handle: string, force: boolean): Promise<PlayerLookup
     }
   }
   const o = hit.citizen ? ((await orgs([hit.citizen.handle], force))[hit.citizen.handle.toLowerCase()] ?? null) : null;
+  // Their main org's page too (one request, cached like an org lookup): the player card links its Discord.
+  const main = o?.orgs.find((x) => x.main && !x.redacted && x.sid)?.sid.toUpperCase();
+  const mainOrg = main ? await readOrg(main, force, await intelCacheItem.getValue()) : null;
   const cur = await intelCacheItem.getValue();
-  await intelCacheItem.setValue(touchRecent({ ...cur, citizens: { ...cur.citizens, [key]: hit } }, `player:${hit.citizen?.handle ?? handle}`));
+  await intelCacheItem.setValue(touchRecent({ ...cur, citizens: { ...cur.citizens, [key]: hit }, ...(main && mainOrg?.read ? { orgs: { ...cur.orgs, [main]: mainOrg.hit } } : {}) }, `player:${hit.citizen?.handle ?? handle}`));
   return { at: hit.at, citizen: hit.citizen, orgs: o?.orgs ?? [], ...(hit.error || o?.error ? { error: hit.error ?? o?.error } : {}) };
+}
+/** An org's page, from the cache when fresh (`read` false: no request made, nothing to write back). */
+async function readOrg(key: string, force: boolean, cache: IntelCache): Promise<{ hit: IntelCache['orgs'][string]; read: boolean }> {
+  const now = Date.now();
+  const hit = ownEntry(cache.orgs, key);
+  if (!force && isFresh(hit, now)) return { hit, read: false };
+  try {
+    const res = await fetch(`${RSI_ORIGIN}/orgs/${encodeURIComponent(key)}`, { credentials: 'omit' });
+    const org = res.ok ? parseOrg(await res.text()) : null;
+    return { hit: { at: now, org, ...(org ? {} : { error: res.ok || res.status === 404 ? 'No such org' : `HTTP ${res.status}` }) }, read: true };
+  } catch (e) {
+    return { hit: { at: now, org: hit?.org ?? null, error: (e as Error).message }, read: true };
+  }
 }
 async function intelOrg(sid: string, force: boolean): Promise<OrgLookup> {
   const key = sid.toUpperCase();
-  const now = Date.now();
-  const cache = await intelCacheItem.getValue();
-  let hit = cache.orgs[key];
-  if (force || !isFresh(hit, now)) {
-    try {
-      const res = await fetch(`${RSI_ORIGIN}/orgs/${encodeURIComponent(key)}`, { credentials: 'omit' });
-      const org = res.ok ? parseOrg(await res.text()) : null;
-      hit = { at: now, org, ...(org ? {} : { error: res.ok || res.status === 404 ? 'No such org' : `HTTP ${res.status}` }) };
-    } catch (e) {
-      hit = { at: now, org: hit?.org ?? null, error: (e as Error).message };
-    }
-  }
+  const { hit } = await readOrg(key, force, await intelCacheItem.getValue());
   const cur = await intelCacheItem.getValue();
   await intelCacheItem.setValue(touchRecent({ ...cur, orgs: { ...cur.orgs, [key]: hit } }, `org:${key}`));
   return hit;

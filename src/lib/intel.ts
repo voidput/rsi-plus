@@ -8,7 +8,8 @@
  *
  * RSI markup (checked 2026-11, parsed with regexes so it also runs in the service worker, which has no DOMParser):
  * - `/citizens/<handle>`: `.profile .info` (moniker, "Handle name", title badge), `p.citizen-record .value`,
- *   "Enlisted", "Location", "Fluency" label/value pairs, `.main-org` (SID, name, rank, `visibility-[VRH]`).
+ *   "Enlisted", "Location", "Fluency" label/value pairs, `.main-org` (SID, name, rank, `visibility-[VRH]`); the
+ *   probation notice ("This citizen is currently on probation until … for ….") is read from the page text.
  * - `/orgs/<SID>`: `h1` "Name / <span class=symbol>SID</span>", `.logo .count` "N members", `ul.tags li.model |
  *   .commitment | .roleplay | .exclusive | .recruiting`, `ul.focus li.primary|secondary img[alt]`.
  * - `POST /api/orgs/getOrgMembers {symbol, search, pagesize, page}` → `{data: {totalrows, html}}`; each
@@ -231,6 +232,14 @@ export interface Citizen {
   /** Title badge ("Developer", "Grand Admiral"). */
   title: string | null;
   avatar: string | null;
+  /** RSI's notice on the profile that the account is on probation (left out when there is none). */
+  probation?: Probation;
+}
+export interface Probation {
+  /** As RSI writes it ("2033-11-14 20:15 UTC"); null when the notice gives no end. */
+  until: string | null;
+  /** As RSI writes it ("misconduct"); null when the notice gives none. */
+  reason: string | null;
 }
 export interface OrgInfo {
   sid: string;
@@ -264,6 +273,18 @@ const field = (html: string, label: string) => {
   return v || null;
 };
 
+/**
+ * RSI's probation notice on a citizen page: "This citizen is currently on probation until 2033-11-14 20:15 UTC for
+ * misconduct." Read from the page's text (tags dropped), so it does not depend on the notice's markup.
+ */
+export function parseProbation(html: string): Probation | null {
+  const text = decodeEntities(stripTags(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')).replace(/\s+/g, ' '));
+  const m = /This citizen is currently on probation(?:\s+until\s+([^.]{1,60}?))?(?:\s+for\s+([^.]{1,120}?))?\s*\./i.exec(text);
+  return m ? { until: m[1]?.trim() || null, reason: m[2]?.trim() || null } : null;
+}
+/** The notice as one line: "On probation until 2033-11-14 20:15 UTC for misconduct". */
+export const probationText = (p: Probation) => `On probation${p.until ? ` until ${p.until}` : ''}${p.reason ? ` for ${p.reason}` : ''}`;
+
 /** `/citizens/<handle>` page → profile; null when the page has no profile (unknown handle). */
 export function parseCitizen(html: string): Citizen | null {
   const handle = field(html, 'Handle name');
@@ -271,6 +292,7 @@ export function parseCitizen(html: string): Citizen | null {
   const info = /<div class="profile left-col">[\s\S]*?<div class="info">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
   const moniker = decodeEntities(/<p class="entry">\s*<strong class="value">([^<]*)<\/strong>/.exec(info)?.[1] ?? handle);
   const title = /<span class="icon">[\s\S]*?<\/span>\s*<span class="value">([^<]*)<\/span>/.exec(info)?.[1];
+  const probation = parseProbation(html);
   return {
     handle,
     moniker: cleanName(moniker, handle),
@@ -280,6 +302,7 @@ export function parseCitizen(html: string): Citizen | null {
     fluency: field(html, 'Fluency'),
     title: title ? decodeEntities(title) || null : null,
     avatar: abs(/<div class="profile left-col">[\s\S]*?<div class="thumb">\s*<img src="([^"]+)"/.exec(html)?.[1]),
+    ...(probation ? { probation } : {}),
   };
 }
 
