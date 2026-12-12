@@ -180,7 +180,33 @@ export async function fetchCatalog(): Promise<Catalog> {
       if (s) s.ccu = t.skus.map(sku).filter((k) => k.available);
     }
   }
-  return { at: Date.now(), ships: withExtraShips(ships) };
+  // RSI's upgrade API calls nearly every hull's standalone SKU available (Razor …) — even ones the store doesn't sell,
+  // so adding them to the cart is refused. The store's own ship listing is the truth; unread → keep the API's word.
+  const listed = await fetchShipListings().then((r) => r.items, (e) => (console.warn('[RSI+] ship listing', e), null));
+  return { at: Date.now(), ships: withExtraShips(listed ? markListed(ships, listed) : ships) };
+}
+
+/**
+ * Standalone SKUs on sale = the hull is in the store's ship listing (`fetchShipListings`) with a listing in stock at
+ * that SKU's price. A listed hull none of whose SKU prices match any listing (a price just moved) keeps the catalog's
+ * flags. Stand-in (`near`) name matches never count.
+ */
+export function markListed(ships: CatalogShip[], listings: Pick<StorePaint, 'name' | 'price' | 'discounted' | 'available'>[]): CatalogShip[] {
+  const prices = new Map<number, Set<number>>();
+  for (const l of listings) {
+    if (!l.available) continue;
+    const m = matchInfo(l.name, ships);
+    if (!m || m.how === 'near') continue;
+    const set = prices.get(m.ship.id) ?? new Set<number>();
+    set.add(l.price).add(l.discounted);
+    prices.set(m.ship.id, set);
+  }
+  return ships.map((s) => {
+    if (!s.standalone.some((k) => k.available)) return s;
+    const set = prices.get(s.id);
+    if (set && !s.standalone.some((k) => set.has(k.price))) return s;
+    return { ...s, standalone: s.standalone.map((k) => (k.available && !set?.has(k.price) ? { ...k, available: false } : k)) };
+  });
 }
 
 /** Add the hulls RSI's upgrade catalog never lists (`EXTRA_SHIPS`) unless it lists that name itself. */
