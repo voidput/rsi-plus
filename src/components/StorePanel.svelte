@@ -9,7 +9,7 @@
   import { catalogItem, gameShipsItem, hangarItem, priceHistoryItem, saleHistoryItem, storeItemsItem, wishlistItem, type WishShip } from '@/lib/settings';
   import { lastSeen, PRICE_KIND_LABEL, runsOf, withArchive, type PriceHistory } from '@/lib/price-history';
   import { fetchStoreItems, isLimitedSku, isLimitedTime, isWarbondSku, lastSale, lowestOffer, matchShip, usd, type Catalog, type CatalogShip, type SaleHistory, type StoreItem } from '@/lib/store';
-  import { packOffersByShip, priceIndex, type PackOffer } from '@/lib/bundle';
+  import { insuranceOf, packOffersByShip, priceIndex, standaloneInsurance, type PackOffer } from '@/lib/bundle';
   import { cooldownLeft, cooldownMsg, cooldownReset } from '@/lib/cooldown';
   import { listingEntries } from '@/lib/storelog';
   import { saveStoreCopy } from '@/lib/storelog-save';
@@ -60,6 +60,19 @@
   const setListing = (v: { items?: StoreItem[] } | null) => ((shipListings = shipsOf(v)), (storeAll = v?.items ?? []));
   /** Catalog id → packs / game packages on sale that grant it, best share first (some hulls are sold only that way). */
   const packs = $derived(packOffersByShip(storeAll, priceIndex(storeAll, cat?.ships ?? [])));
+  /** Standalone SKU id → its insurance ("LTI", "120 mo" …), from Browse's listing (unknown SKUs are left out). */
+  const skuIns = $derived(standaloneInsurance(cat?.ships ?? [], storeAll));
+  /** Catalog id → insurance you can buy it with right now: its standalones and the packs that grant it. */
+  const insOnSale = $derived.by(() => {
+    const m = new Map<number, Set<string>>();
+    const put = (id: number, t: string | null) => t && m.set(id, (m.get(id) ?? new Set<string>()).add(t));
+    for (const s of cat?.ships ?? []) for (const k of s.standalone) if (k.available) put(s.id, skuIns.get(k.id) ?? null);
+    for (const [id, list] of packs) for (const o of list) put(id, insuranceOf(o.item));
+    return m;
+  });
+  /** LTI first, then the longest term. */
+  const insRank = (t: string) => (t === 'LTI' ? 1e6 : Number(/^(\d+) mo$/.exec(t)?.[1] ?? 0));
+  const insValues = $derived([...new Set([...insOnSale.values()].flatMap((v) => [...v]))].sort((a, b) => insRank(b) - insRank(a) || a.localeCompare(b)));
   // ---- add a standalone ship or a pack to the RSI cart (same call as Browse; never retried, nothing paid). CCUs need a
   // from-ship RSI can't guess, so those go through *Plan CCU*. ----
   const cart = createCartLedger();
@@ -199,6 +212,13 @@
         { id: 'packonly', label: 'Pack only', hint: 'Only a pack or game package grants it right now: no CCU, no standalone', test: (s) => packs.has(s.id) && !onSale(s) },
       ],
     },
+    {
+      id: 'insurance',
+      label: 'Insurance',
+      hint: 'Insurance on a standalone or pack you can buy now (from Browse). CCUs keep the insurance of the ship you upgrade.',
+      multiple: true,
+      options: insValues.map((t) => ({ id: t, label: t, hint: t === 'LTI' ? 'Lifetime insurance' : `${t} insurance`, test: (s: CatalogShip) => !!insOnSale.get(s.id)?.has(t) })),
+    },
     { id: 'stage', label: 'Stage', options: STAGE_OPTIONS<CatalogShip>((s) => s.flyable) },
     ...(hasSize ? [{ id: 'size', label: 'Size', options: SIZE_OPTIONS<CatalogShip>((s) => s.size ?? '') }] : []),
     {
@@ -265,7 +285,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <Segmented options={SALE} bind:value={sale} ariaLabel="On sale" />
     </div>
-    <FacetBar {facets} {ranges} {rows} shown={shown.length} bind:values={fv} primary={['offer', 'stage', 'size']} hideEmpty>
+    <FacetBar {facets} {ranges} {rows} shown={shown.length} bind:values={fv} primary={['offer', 'insurance', 'stage', 'size']} hideEmpty>
       <Input class="w-60" placeholder="Search ship, maker, role" bind:value={q} aria-label="Search ships" />
       <div class="w-[220px]"><Combobox options={makers.map((m) => ({ value: m, label: m }))} value={maker || null} onpick={(v) => (maker = v ?? '')} ariaLabel="Manufacturer" placeholder="All makers" /></div>
     </FacetBar>
@@ -323,7 +343,7 @@
                 {#if wb}<span class="inline-flex items-center gap-0.5"><Tag kind="warbond" label={`CCU · Warbond ${usd(wb.price)}${wb.stock != null ? ` · ${wb.stock} left` : ''}`} hint="A warbond CCU to this hull (new money only, no store credit). The price is the hull's value: a CCU costs it minus the ship you upgrade from." /><CcuCartMenu to={s} sku={wb} from={fromFor(s)} {cart} label={`Warbond CCU to ${s.name}`} />{#if isLimitedSku(wb)}<Tag kind="limited" size="xs" class="self-center" hint="RSI titles this CCU limited" />{/if}</span>{/if}
                 {#each s.ccu.filter((k) => k !== wb) as k (k.id)}<span class="inline-flex items-center gap-0.5"><Tag kind="sale" label={`CCU · ${skuWords(k.title) || 'Standard'} ${usd(k.price)}`} hint="A CCU to this hull. The price is the hull's value: a CCU costs it minus the ship you upgrade from." /><CcuCartMenu to={s} sku={k} from={fromFor(s)} {cart} label={`${skuWords(k.title) || 'Standard'} CCU to ${s.name}`} />{#if isLimitedSku(k)}<Tag kind="limited" size="xs" class="self-center" hint="RSI titles this CCU limited" />{/if}</span>{/each}
                 {#each s.standalone.filter((k) => k.available) as k (k.id)}
-                  <span class="inline-flex items-center gap-0.5"><Tag kind="sale" label={`Standalone${k.title && !/^standalone/i.test(k.title) ? ` · ${skuWords(k.title)}` : ''} ${usd(k.price)}`} hint="The ship itself, as a new pledge" /><CartButton state={cart.of(k.id)} inCart={cart.qtyOf(k.id)} onadd={() => addOne(k.id)} name={`${s.name} (${k.title || 'standalone'})`} available={k.available} hint={`Add the ${s.name} standalone (${usd(k.price)}) to your RSI cart (nothing is paid)`} /></span>
+                  <span class="inline-flex items-center gap-0.5"><Tag kind="sale" label={`Standalone${k.title && !/^standalone/i.test(k.title) ? ` · ${skuWords(k.title)}` : ''} ${usd(k.price)}`} hint="The ship itself, as a new pledge" />{#if skuIns.get(k.id)}<Tag kind="insurance" value={skuIns.get(k.id)!} size="xs" class="self-center" />{/if}<CartButton state={cart.of(k.id)} inCart={cart.qtyOf(k.id)} onadd={() => addOne(k.id)} name={`${s.name} (${k.title || 'standalone'})`} available={k.available} hint={`Add the ${s.name} standalone (${usd(k.price)}) to your RSI cart (nothing is paid)`} /></span>
                 {/each}
                 {#if limitedIds.has(s.id)}<Tag kind="limited" size="xs" class="self-center" hint="RSI marks the standalone listing time-limited (from Browse)" />{/if}
                 {#if packs.get(s.id)?.length}
