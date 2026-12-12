@@ -8,9 +8,11 @@
   import { useDeepLink } from '@/lib/deep-link.svelte';
   import { catalogItem, gameShipsItem, hangarItem, priceHistoryItem, saleHistoryItem, storeItemsItem, wishlistItem, type WishShip } from '@/lib/settings';
   import { lastSeen, PRICE_KIND_LABEL, runsOf, withArchive, type PriceHistory } from '@/lib/price-history';
-  import { isLimitedSku, isLimitedTime, isWarbondSku, lastSale, lowestOffer, matchShip, usd, type Catalog, type CatalogShip, type SaleHistory, type StoreItem } from '@/lib/store';
+  import { fetchStoreItems, isLimitedSku, isLimitedTime, isWarbondSku, lastSale, lowestOffer, matchShip, usd, type Catalog, type CatalogShip, type SaleHistory, type StoreItem } from '@/lib/store';
   import { packOffersByShip, priceIndex, type PackOffer } from '@/lib/bundle';
   import { cooldownLeft, cooldownMsg, cooldownReset } from '@/lib/cooldown';
+  import { listingEntries } from '@/lib/storelog';
+  import { saveStoreCopy } from '@/lib/storelog-save';
   import { applyFacets, SIZE_OPTIONS, STAGE_OPTIONS, stageOf, type Facet, type FacetValues, type RangeFacet } from '@/lib/facets';
   import FacetBar from './FacetBar.svelte';
   import SkeletonSwap from './SkeletonSwap.svelte';
@@ -150,7 +152,13 @@
     loading = true;
     error = '';
     try {
-      cat = await bg({ type: 'catalog:get', fresh });
+      // Fresh = the button: the listing too (packs / game packages that grant hulls), else stale pack tags linger.
+      const [c, v] = await Promise.all([bg({ type: 'catalog:get', fresh }), fresh ? fetchStoreItems() : null]);
+      cat = c;
+      if (v) {
+        await storeItemsItem.setValue(v);
+        await saveStoreCopy('listing', listingEntries(v), v.at).catch((e) => console.warn('[RSI+] store log', e));
+      }
     } catch (e) {
       if (fresh) cooldownReset('catalog');
       error = (e as Error).message;

@@ -148,6 +148,15 @@ describe('packOffers', () => {
     expect(packOffers(SHIPS[0]!, gone, priceIndex(gone, SHIPS))).toEqual([]);
     expect(packOffers(ship(9, 'Idris-M', 0), STORE, idx)).toEqual([]);
   });
+  it('skips whale packs (Legatus-style): $10k+ or 10+ hulls', () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ name: i ? `Hull ${i}` : 'ATLS', ship: true as const }));
+    const store = [
+      ...STORE,
+      item({ id: 31, name: 'Legatus Pack', category: 'packs', price: 4_800_000, discounted: 4_800_000, contents: [{ name: 'ATLS', ship: true }, { name: 'ATLS GEO', ship: true }] }),
+      item({ id: 32, name: 'Fleet Pack', category: 'packs', price: 500_000, discounted: 500_000, contents: many }),
+    ];
+    expect(packOffers(SHIPS[0]!, store, priceIndex(store, SHIPS)).map((x) => x.item.id)).toEqual([21]);
+  });
   it('unpriced pieces: no split (share null), cheapest pack first', () => {
     const store = [...STORE, item({ id: 30, name: 'Mystery Pack', category: 'packs', price: 2000, discounted: 2000, contents: [{ name: 'ATLS', ship: true }, { name: 'Unknown Thing' }] })];
     const o = packOffers(SHIPS[0]!, store, priceIndex(store, SHIPS));

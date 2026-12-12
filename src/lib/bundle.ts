@@ -228,16 +228,22 @@ function shareOf(s: CatalogShip, it: StoreItem, hulls: number, idx: PriceIndex):
   return hulls === 1 && (it.contents ?? []).every((c) => c.ship || isExtra(c.name)) ? it.discounted : null;
 }
 
+/** Whale packs (Legatus-style, $10k+ or 10+ hulls) aren't a way to buy one hull: they'd put nearly every hull "on sale". */
+export const WHALE_PACK_CENTS = 1_000_000;
+export const WHALE_PACK_HULLS = 10;
+export const isWhalePack = (it: StoreItem, hulls: number) => it.discounted >= WHALE_PACK_CENTS || hulls >= WHALE_PACK_HULLS;
+
 /**
- * Every listing on sale now (not the Subscribers Store, not standalone ships) that grants a hull, by catalog id, best
- * first: lowest share, then lowest price. Concierge-only packs come along when the session sees them (`item.vip`).
- * One pass over the store for the whole catalog.
+ * Every listing on sale now (not the Subscribers Store, not standalone ships, not whale packs) that grants a hull, by
+ * catalog id, best first: lowest share, then lowest price. Concierge-only packs come along when the session sees them
+ * (`item.vip`). One pass over the store for the whole catalog.
  */
 export function packOffersByShip(items: StoreItem[], idx: PriceIndex): Map<number, PackOffer[]> {
   const m = new Map<number, PackOffer[]>();
   for (const it of items) {
     if (!it.available || it.category === 'subscribers' || it.category === 'ships') continue;
     const hulls = (it.contents ?? []).filter((c) => c.ship);
+    if (isWhalePack(it, hulls.length)) continue;
     const ids = new Set<number>();
     for (const c of hulls) {
       const s = matchShip(c.name, idx.ships);
