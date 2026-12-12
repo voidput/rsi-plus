@@ -6,6 +6,9 @@ updated: 2026-12-05
 # Changelog
 
 ## Unreleased
+- Ship catalog: *Insurance* filter (LTI, 120 mo …): hulls you can buy now with that insurance, as a standalone or in a pack. Standalone offers show their insurance too.
+- Ship catalog: hulls RSI doesn't sell standalone no longer show a *Standalone* price. RSI's upgrade catalog calls nearly every hull's standalone available (Razor, Ares …); RSI+ now checks the store's own ship listing. Adding one of those to the cart failed as *Cart busy*; an item RSI won't sell now says so instead.
+- Ship catalog: packs of $10,000 or more, or 10+ hulls (the Legatus pack), no longer count as a way to buy a hull, so *On sale* lists only hulls you can really buy now. *Refresh prices* also rereads the packs.
 
 ## 0.29.0 — 2026-12-05
 - Org lookup: a player's card now says when RSI lists them as on probation, with the end date and reason from RSI's notice on their profile (*On probation until 2033-11-14 20:15 UTC for misconduct*).
