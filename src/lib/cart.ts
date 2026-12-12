@@ -38,12 +38,15 @@ export class CartError extends Error {
 }
 
 const CONFLICT = /cart|buy-?back|pending|invalid/i;
+/** Checked before CONFLICT: "… not available …" is an off-sale item, not a busy cart, even when it says "cart". */
+const OFF_SALE = /not available|unavailable|out of stock|sold out|not for sale|no longer|not purchasable/i;
 
 function classify(e: unknown): CartError {
   if (e instanceof CartError) return e;
   const msg = e instanceof Error ? e.message : String(e);
   if (/HTTP (401|403)/.test(msg)) return new CartError('signed-out', 'Sign in to RSI first.');
   if (/HTTP 5|HTTP 429|Failed to fetch|NetworkError/i.test(msg)) return new CartError('network', `RSI did not answer (${msg}). Check your RSI cart before trying again.`);
+  if (OFF_SALE.test(msg)) return new CartError('refused', `RSI refused: ${msg}. It is not on sale right now — refresh prices.`);
   if (CONFLICT.test(msg)) return new CartError('conflict', `RSI refused: ${msg}. A pending order or a buy-back in the cart blocks new lines — open the cart.`);
   return new CartError('refused', `RSI refused: ${msg}`);
 }

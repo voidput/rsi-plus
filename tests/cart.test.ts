@@ -136,6 +136,17 @@ describe('cart: upgrades', () => {
     });
     await expect(addUpgrade({ fromShipId: 1, toShipId: 3, toSkuId: 300 })).rejects.toMatchObject({ code: 'network' });
   });
+
+  it('an off-sale item is refused, not a busy cart (even when RSI says "cart")', async () => {
+    mockFetch((c) => {
+      if (isSession(c)) return json({});
+      const o = gqlBody(c).operationName;
+      if (o === 'initShipUpgrade') return json(signedInBody);
+      if (o === 'getPrice') return json([{ data: { price: { amount: 100 } } }]);
+      return json([{ errors: [{ message: 'This item is not available and cannot be added to your cart' }] }]);
+    });
+    await expect(addUpgrade({ fromShipId: 1, toShipId: 3, toSkuId: 300 })).rejects.toMatchObject({ code: 'refused' });
+  });
 });
 
 describe('cart: standalone', () => {

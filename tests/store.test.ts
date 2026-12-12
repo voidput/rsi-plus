@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLimitedSku, isLowStock, isWarbondSku, mapListing, matchShip, paintKey, priceLabel, shipKey, usd, type CatalogShip } from '@/lib/store';
+import { isLimitedSku, isLowStock, isWarbondSku, mapListing, markListed, matchShip, paintKey, priceLabel, shipKey, usd, type CatalogShip } from '@/lib/store';
 
 const ship = (id: number, name: string): CatalogShip => ({ id, name, manufacturer: '', focus: '', msrp: 1000, flyable: '', link: '', thumb: null, standalone: [], ccu: [] });
 
@@ -64,5 +64,24 @@ describe('store helpers', () => {
     const other = [ship(9, 'Starlifter C2')];
     expect(matchShip('Hercules Starlifter C2', other)?.id).toBe(9);
     expect(matchShip('Zeus', cat)).toBeNull();
+  });
+});
+
+describe('markListed', () => {
+  const sk = (id: number, price: number, title = 'Standard Edition') => ({ id, title, price, available: true, stock: null });
+  const hull = (id: number, name: string, ...skus: ReturnType<typeof sk>[]): CatalogShip => ({ id, name, manufacturer: '', focus: '', msrp: 0, flyable: '', link: '', thumb: null, standalone: skus, ccu: [] });
+  const li = (name: string, price: number, available = true) => ({ name, price, discounted: price, available });
+  it('a hull the store does not list: its standalone SKUs are off sale (RSI calls them available anyway)', () => {
+    const [razor, gladius] = markListed([hull(1, 'Razor', sk(11, 14500), sk(12, 13500, 'Warbond Edition')), hull(2, 'Gladius', sk(21, 9000))], [li('Gladius', 9000)]);
+    expect(razor!.standalone.map((k) => k.available)).toEqual([false, false]);
+    expect(gladius!.standalone[0]!.available).toBe(true);
+  });
+  it('listed hull: only SKUs at a listed price; a sold-out listing does not count', () => {
+    const [a] = markListed([hull(1, 'Gladius', sk(11, 9000), sk(12, 8000, 'Warbond Edition'))], [li('Gladius', 9000), li('Gladius - Warbond', 8000, false)]);
+    expect(a!.standalone.map((k) => k.available)).toEqual([true, false]);
+  });
+  it('listed hull whose prices all differ (price moved): trust the catalog', () => {
+    const [a] = markListed([hull(1, 'Gladius', sk(11, 9000))], [li('Gladius', 9500)]);
+    expect(a!.standalone[0]!.available).toBe(true);
   });
 });
