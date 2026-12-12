@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.30.0](https://github.com/voidput/rsi-plus/compare/v0.29.0...v0.30.0) (2026-12-12)
+
+
+### Features
+
+* **store:** insurance filter in the ship catalog ([85fb00d](https://github.com/voidput/rsi-plus/commit/85fb00d8b4142bde3f4adb6c90c844301cdd4d43))
+* **store:** insurance filter; changelog for on-sale fixes ([ff11313](https://github.com/voidput/rsi-plus/commit/ff1131313c0f893044755fbf2b977f38ee8b7df0))
+
+
+### Bug Fixes
+
+* **store:** accurate on-sale hulls and cart refusals ([aab3a1e](https://github.com/voidput/rsi-plus/commit/aab3a1e3813dd8ba7f2b2262dd71d6c5efab138f))
+* **store:** drop whale packs from on-sale hulls; Refresh prices rereads packs ([6c514eb](https://github.com/voidput/rsi-plus/commit/6c514ebb306943e4d05064e23dd2e7f4bd3bd02d))
+* **store:** standalone on sale only when the store lists it ([f961fd6](https://github.com/voidput/rsi-plus/commit/f961fd6051fb6a0e86b1e6337f848c0547b64906))
+
 ## [0.29.0](https://github.com/voidput/rsi-plus/compare/v0.28.1...v0.29.0) (2026-12-05)
 
 
