@@ -4,7 +4,7 @@
   import { hangarCsv, hangarUrl, nameablesOf, stackPledges, totals, type Pledge, type PledgeStack, type PledgeType } from '@/lib/hangar';
   import { xplorRows } from '@/lib/export';
   import { canMelt, copiesElsewhere, duplicatePlan, holdersIndex, keptCounts, lossWith, meltSummary, targetPlan } from '@/lib/melt';
-  import { categorize, inventory, ownedShipIds, ownedShipsWithPaints, paintCopiesNeeded, paintStatus, seriesOf, shipGroups, storePaintIndex, upgradedFrom, type GameShip } from '@/lib/items';
+  import { categorize, inventory, ownedShipIds, ownedShipsWithPaints, paintCopiesNeeded, paintStatus, seriesInfo, shipGroups, storePaintIndex, upgradedFrom, type GameShip, type ShipGroup } from '@/lib/items';
   import { storeLinksFor } from '@/lib/paints';
   import { applyFacets, type FacetValues } from '@/lib/facets';
   import { isGifted, pledgeFacets, pledgeRanges, PLEDGE_PRIMARY, PLEDGE_TYPES as TYPES } from '@/lib/pledge-facets';
@@ -38,10 +38,7 @@
   import { cn } from '@/lib/utils';
   import { LINK, LINK_ICON } from '@/lib/ui';
   import { fmtDate, fmtDateTime, parseRsiDate } from '@/lib/dates';
-  import { hangarEvents } from '@/lib/hangar-events';
-  import { mergeEvents } from '@/lib/watch';
-  import { feedItem } from '@/lib/settings';
-  import { loadHandle, saveCompleteLoad } from '@/lib/hangar-refresh';
+  import { comparable, loadHandle, noteHangarEvents, saveCompleteLoad } from '@/lib/hangar-refresh';
   import Thumb from './Thumb.svelte';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
@@ -122,11 +119,6 @@
   }
 
   /** Quick update: read from the top until the pages match what's saved; the list stays on screen meanwhile. */
-  /** Pledges that appeared or left since the last complete read → Feed (Hangar kind). */
-  async function noteHangarEvents(prev: Pledge[], next: Pledge[]) {
-    const ev = hangarEvents(prev, next, Date.now());
-    if (ev.length) await feedItem.setValue(mergeEvents(await feedItem.getValue(), ev));
-  }
   /** Save a completed read: stores it and announces the load (StarOrg auto-sync, `lib/hangar-refresh.ts`). */
   async function saveComplete(v: Saved & { complete: true }) {
     await saveCompleteLoad(JSON.parse(JSON.stringify(v)));
@@ -161,6 +153,8 @@
     // Resume only a partial read of the same login; pages read as someone else start over.
     const from = resume && data && !data.complete && data.handle === handle ?{ page: data.page ?? 0, items: $state.snapshot(data.pledges) as Pledge[] } : undefined;
     loading = { page: from?.page ?? 0, count: from?.items.length ?? 0 };
+    // Compare against the last complete read, taken now: every page below overwrites `data` with a partial list.
+    const prev = comparable($state.snapshot(data) as Saved | null, handle);
     try {
       const pledges = await loadHangar(
         async ({ page, pages, items }) => {
@@ -170,7 +164,6 @@
         ctrl.signal,
         from,
       );
-      const prev = data?.complete ? ($state.snapshot(data.pledges) as Pledge[]) : [];
       await saveComplete({ ...credits(), at: Date.now(), pledges, complete: true, handle });
       await noteHangarEvents(prev, pledges);
       refreshCredits();
@@ -315,7 +308,7 @@
   // ---- panes: Pledges (the list) / Melt calculator (same list with the tick + "Would lose" columns) ----
   type Pane = 'pledges' | 'melt';
   const PREFS = 'rsiplus:hangar';
-  type Prefs = Partial<{ byShip: boolean; shipShow: ShipShow; hiddenSets: string[]; facets: FacetValues; group: 'identical' | 'none' }>;
+  type Prefs = Partial<{ byShip: boolean; bySet: boolean; shipShow: ShipShow; hiddenSets: string[]; facets: FacetValues; group: 'identical' | 'none'; subs: boolean }>;
   /** Which ship groups show by ship: all, ships you own, ships you hold only paints / parts / CCUs for, pledges related to no ship. */
   type ShipShow = 'all' | 'owned' | 'unowned' | 'loose';
   const savedPrefs = (() => {
@@ -328,7 +321,14 @@
   /** Which page the hub shows: Pledges (`#hangar`) or the Melt calculator (`#melt`). Same instance for both. */
   let { pane = 'pledges' }: { pane?: Pane } = $props();
   /** Group the list by ship: each hull with the paints / parts / CCUs for it nested under it (every pledge keeps its own row). */
-  let byShip = $state(savedPrefs.byShip ?? false);
+  /** Foldable blocks the pledge rows nest under: per ship, or per event / reward set (Luminalia, RSI Discovery …). */
+  let nest = $state<'none' | 'ship' | 'set' | 'both'>(savedPrefs.byShip && savedPrefs.bySet ? 'both' : savedPrefs.byShip ? 'ship' : savedPrefs.bySet ? 'set' : 'none');
+  /** `both`: ships first, then what relates to no ship split by event. */
+  const byShip = $derived(nest === 'ship' || nest === 'both');
+  const bySet = $derived(nest === 'set' || nest === 'both');
+  const grouped = $derived(nest !== 'none');
+  /** Split each block again: a ship into ship / kits / paints / parts / upgrades, an event into its years. */
+  let subGroups = $state(savedPrefs.subs ?? true);
   let shipShow = $state<ShipShow>(savedPrefs.shipShow ?? 'all');
   /** Event / flair sets (Luminalia, IAE, Subscriber, "RSI Disc.", "AA" …) whose pledges are hidden from the list. */
   let hiddenSets = $state<string[]>(savedPrefs.hiddenSets ?? []);
@@ -338,7 +338,7 @@
   let grouping = $state<'identical' | 'none'>(savedPrefs.group ?? 'identical');
   $effect(() => {
     try {
-      localStorage.setItem(PREFS, JSON.stringify({ byShip, shipShow, hiddenSets, facets: facetValues, group: grouping }));
+      localStorage.setItem(PREFS, JSON.stringify({ byShip, bySet, shipShow, hiddenSets, facets: facetValues, group: grouping, subs: subGroups }));
     } catch {
       /* no persistence — fine */
     }
@@ -350,12 +350,52 @@
    * a tier follow the same column: *Pledge* by ship name, *Qty* / *Value* / *MSRP* / *Created* by the ship's total pledges /
    * melt value / saved / newest pledge, the rest by where the ship's first pledge lands; ties by ship name.
    */
+  /**
+   * Event groups in the ship groups' shape: every free pledge under each holiday / in-game event / reward set one of
+   * its items belongs to, the rest under `~`. Paid pledges, sales (IAE, DefenseCon) and item lines are not groups.
+   */
+  const setGroupsOf = (list: Pledge[]): ShipGroup[] => {
+    const m = new Map<string, Pledge[]>();
+    const loose: Pledge[] = [];
+    for (const p of list) {
+      // Free pledges only: a paid kit that throws in event clothing is not an event gift.
+      const evs = p.value || p.uec ? [] : [...(setsOf.get(p.id)?.sets ?? [])].filter((x) => giftSets.has(x));
+      if (!evs.length) loose.push(p);
+      for (const e of evs) m.set(e, [...(m.get(e) ?? []), p]);
+    }
+    const g = (key: string, label: string, pledges: Pledge[]): ShipGroup => ({ key, label, ship: null, owned: false, hulls: 0, pledges, role: new Map() });
+    return [...[...m].map(([e, l]) => g(`e:${e}`, e, l)), g('~', byShip ? 'Not related to a ship or event' : 'Not part of an event', loose)];
+  };
+  /** The groups for the chosen nesting. Ship + event: the ship groups, then the no-ship pledges (`~`) split by event. */
+  const baseGroups = $derived.by((): ShipGroup[] => {
+    if (nest === 'set') return setGroupsOf(all);
+    const ships = shipGroups(all, cat?.ships ?? []);
+    if (nest !== 'both') return ships;
+    return [...ships.filter((g) => g.key !== '~'), ...setGroupsOf(ships.find((g) => g.key === '~')?.pledges ?? [])];
+  });
+  /**
+   * Sub-groups inside a group, in order. A ship: its own pledge(s), then paints, parts & gear, upgrades. An event:
+   * one per year, newest first — the in-game year in the pledge's name ("Luminalia 2956 Day 3"), else its created
+   * year + 930. `~` has none.
+   */
+  const ROLE_SUB: Record<string, [number, string]> = { hull: [0, 'Ship'], kit: [1, 'Kits (paint + parts)'], paint: [2, 'Paints'], item: [3, 'Parts & gear'], ccu: [4, 'Upgrades'] };
+  const subOf = (g: ShipGroup, st: PledgeStack): { order: number; label: string } | null => {
+    if (!subGroups || g.key === '~') return null;
+    if (g.key.startsWith('e:')) {
+      const named = /\b(29\d\d)\b/.exec(st.rep.name)?.[1];
+      const t = dateValue(st.rep.date);
+      const year = named ? Number(named) : Number.isFinite(t) ? new Date(t).getFullYear() + 930 : 0;
+      return year ? { order: -year, label: `${g.label} ${year}` } : { order: 1, label: `${g.label}, year unknown` };
+    }
+    const [order, label] = ROLE_SUB[g.role.get(st.rep.id) ?? 'item'] ?? ROLE_SUB.item!;
+    return { order, label };
+  };
   const groups = $derived.by(() => {
-    if (!byShip) return [];
+    if (!grouped) return [];
     const idx = new Map(visible.map((st) => [st.rep.id, st]));
     const pos = new Map(visible.map((st, i) => [st.rep.id, i]));
     const seen = new Set<string>();
-    return shipGroups(all, cat?.ships ?? [])
+    return baseGroups
       .map((g) => {
         const rows: PledgeStack[] = [];
         for (const p of g.pledges) {
@@ -369,6 +409,19 @@
         rows.sort((a, b) => pos.get(a.rep.id)! - pos.get(b.rep.id)!);
         const own = groupSort[g.key];
         if (own) rows.splice(0, rows.length, ...sortBy(rows, own, colValue));
+        // Sub-groups: rows keep the order above inside each; `rows` is rebuilt in sub-group order so offsets line up.
+        const subMap = new Map<string, { key: string; label: string; order: number; rows: PledgeStack[]; value: number; count: number }>();
+        for (const st of rows) {
+          const sub = subOf(g, st);
+          if (!sub) continue;
+          const e = subMap.get(sub.label) ?? { key: `${g.key}>${sub.label}`, label: sub.label, order: sub.order, rows: [], value: 0, count: 0 };
+          e.rows.push(st);
+          e.value += st.rep.value * st.entries.length;
+          e.count += st.entries.length;
+          subMap.set(sub.label, e);
+        }
+        const subs = subMap.size > 1 ? [...subMap.values()].sort((a, b) => a.order - b.order) : [];
+        if (subs.length) rows.splice(0, rows.length, ...subs.flatMap((x) => x.rows));
         let value = 0, count = 0, saved = 0, newest = 0, giftable = 0;
         // The ship's own pledges (the hull, not paints / parts / CCUs for it): insurance and giftable copies for the folded row.
         const hullPledges = g.pledges.filter((p) => g.role.get(p.id) === 'hull');
@@ -382,11 +435,11 @@
           if (m != null) saved += (m - st.rep.value) * n;
           for (const e of st.entries) newest = Math.max(newest, dateValue(e.date) || 0);
         }
-        return { ...g, rows, value, count, saved, newest, insurance, giftable };
+        return { ...g, rows, subs, value, count, saved, newest, insurance, giftable };
       })
-      .filter((g) => g.rows.length && (shipShow === 'all' || shipShow === (g.key === '~' ? 'loose' : g.owned ? 'owned' : 'unowned')))
+      .filter((g) => g.rows.length && (!byShip || shipShow === 'all' || shipShow === (g.key === '~' || g.key.startsWith('e:') ? 'loose' : g.owned ? 'owned' : 'unowned')))
       .sort((a, b) => {
-        const tier = (g: { key: string; owned: boolean }) => (g.key === '~' ? 2 : g.owned ? 0 : 1);
+        const tier = (g: { key: string; owned: boolean }) => (g.key === '~' ? 3 : g.key.startsWith('e:') ? 2 : g.owned ? 0 : 1);
         if (tier(a) !== tier(b)) return tier(a) - tier(b);
         const by: Partial<Record<Col, (g: typeof a) => number | string>> = { name: (g) => g.label, qty: (g) => g.count, value: (g) => g.value, msrp: (g) => g.saved, date: (g) => g.newest };
         const f = by[sort.key];
@@ -415,7 +468,12 @@
   });
   const keep = $derived(paintCopiesNeeded(inv.rows, inv.fleet));
   // ---- event / flair sets: items.seriesOf names the event or collection each non-ship item belongs to ----
-  const series = $derived(seriesOf(inv.rows));
+  const seriesAll = $derived(seriesInfo(inv.rows));
+  const series = $derived(new Map([...seriesAll].map(([k, v]) => [k, v.label])));
+  /** Sets that are events / free rewards (listed first in *Hide sets*); the rest are brand / model item lines. */
+  /** Events that get a block under *Nest by: event*: holidays, in-game events, drops and reward sets — not sales (IAE, DefenseCon). */
+  const giftSets = $derived(new Set([...seriesAll.values()].filter((v) => v.event && !v.sale).map((v) => v.label)));
+  const eventSets = $derived(new Set([...seriesAll.values()].filter((v) => v.event).map((v) => v.label)));
   /** Per pledge: the sets its items belong to, and whether it also holds something outside any set (a ship, a game, a one-off). */
   const setsOf = $derived.by(() => {
     const m = new Map<number, { sets: Set<string>; other: boolean }>();
@@ -442,6 +500,12 @@
     if (!hide.size) return out;
     for (const [id, e] of setsOf) if (!e.other && e.sets.size && [...e.sets].every((s) => hide.has(s))) out.add(id);
     return out;
+  });
+  /** Search box in the *Hide sets* menu. */
+  let setQuery = $state('');
+  const shownSets = $derived.by(() => {
+    const query = setQuery.trim().toLowerCase();
+    return query ? setOptions.filter(([s]) => s.toLowerCase().includes(query)) : setOptions;
   });
   const toggleSet = (s: string, on: boolean) => (hiddenSets = on ? [...new Set([...hiddenSets, s])] : hiddenSets.filter((x) => x !== s));
   /** Meltable pledges holding only paints for ships you don't own (unknown-ship paints don't count — could be yours). */
@@ -496,7 +560,7 @@
       return at;
     });
   });
-  const rowCount = $derived.by(() => (byShip ? groups.reduce((n, g) => n + (closed.has(g.key) ? 0 : g.rows.length), 0) : visible.length));
+  const rowCount = $derived.by(() => (grouped ? groups.reduce((n, g) => n + (closed.has(g.key) ? 0 : g.rows.length), 0) : visible.length));
   /**
    * Rows on screen: the first few paint with the click, the rest follow a chunk per frame — building a
    * 500-pledge table in one go blocked the page for half a second after picking Pledges in the sidebar. Starts over
@@ -509,7 +573,7 @@
   let onScreen = 0;
   let onScreenView = '';
   let budget = $derived.by(() => {
-    const view = `${pane}|${byShip}`;
+    const view = `${pane}|${byShip}|${bySet}`;
     const keep = view === onScreenView ? onScreen : 0;
     onScreenView = view;
     return Math.max(40, Math.min(keep, rowCount));
@@ -692,7 +756,7 @@
   </Card.Root>
 
 {#snippet list()}
-  {#if !byShip}
+  {#if !grouped}
     {@render pledgeTable(visible.slice(0, budget))}
     {#if budget < rowCount}<p class="text-muted-foreground text-xs" use:nearView={(v) => (near = v)}>… {rowCount - budget} more below</p>{/if}
   {:else}
@@ -701,6 +765,7 @@
     <!-- Sticky under the hub header: Show and the one column header for every group's table. -->
     <div class="bg-card sticky top-14 z-10 -mx-1 grid gap-1 px-1 pt-1">
     <div class="flex flex-wrap items-center gap-2 text-xs">
+      {#if byShip}
       <span class="text-muted-foreground">Show:</span>
       <Segmented
         options={[
@@ -713,7 +778,8 @@
         ariaLabel="Which ships to show"
         size="sm"
       />
-      <span class="text-muted-foreground">{groups.length} {groups.length === 1 ? 'group' : 'groups'}{cat ? '' : ' · store ship list still loading, paints and CCUs will attach once it is in'}</span>
+      {/if}
+      <span class="text-muted-foreground">{groups.length} {groups.length === 1 ? 'group' : 'groups'}{cat || !byShip ? '' : ' · store ship list still loading, paints and CCUs will attach once it is in'}</span>
       <span class="grow"></span>
       <Button variant="outline" size="sm" onclick={() => (closed = new Set())}>Expand all</Button>
       <Button variant="outline" size="sm" onclick={() => (closed = new Set(groups.map((g) => g.key)))}>Collapse all</Button>
@@ -758,7 +824,7 @@
                 {/snippet}
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="end" class="w-48">
-                <DropdownMenu.Label class="text-muted-foreground text-[11px] font-normal">Sort this ship's pledges</DropdownMenu.Label>
+                <DropdownMenu.Label class="text-muted-foreground text-[11px] font-normal">Sort this group's pledges</DropdownMenu.Label>
                 <DropdownMenu.Item onSelect={() => setGroupSort(g.key, null)}>{#if !own}<Check class="size-3.5" />{:else}<span class="size-3.5"></span>{/if} Same as the header</DropdownMenu.Item>
                 <DropdownMenu.Separator />
                 {#each COLS as c (c.key)}
@@ -771,7 +837,31 @@
           {/if}
           </div>
           <Collapsible.Content>
-            {#if open}{@render pledgeTable(g.rows.slice(0, Math.max(0, budget - groupStarts[gi]!)))}{/if}
+            {#if open}
+              {@const room = Math.max(0, budget - groupStarts[gi]!)}
+              {#if g.subs.length}
+                <div class="grid gap-1.5 pb-1">
+                  {#each g.subs as sub, si (sub.key)}
+                    {@const before = g.subs.slice(0, si).reduce((n, x) => n + x.rows.length, 0)}
+                    {@const subOpen = !closed.has(sub.key)}
+                    {#if before < room}
+                      <Collapsible.Root open={subOpen} onOpenChange={() => toggleGroup(sub.key)} class="bg-muted/20 ml-5 rounded-md border px-2">
+                        <Collapsible.Trigger class="focus-visible:ring-ring/50 flex w-full cursor-pointer items-center gap-2 rounded py-1.5 text-left text-xs outline-none focus-visible:ring-2">
+                          {#if subOpen}<ChevronDown class="text-muted-foreground size-3" aria-hidden="true" />{:else}<ChevronRight class="text-muted-foreground size-3" aria-hidden="true" />{/if}
+                          <span class="font-medium">{sub.label}</span>
+                          <span class="text-muted-foreground text-[11px]">{sub.count} pledge{sub.count === 1 ? '' : 's'} · {money(sub.value)}</span>
+                        </Collapsible.Trigger>
+                        <Collapsible.Content>
+                          {#if subOpen}{@render pledgeTable(sub.rows.slice(0, room - before))}{/if}
+                        </Collapsible.Content>
+                      </Collapsible.Root>
+                    {/if}
+                  {/each}
+                </div>
+              {:else}
+                {@render pledgeTable(g.rows.slice(0, room))}
+              {/if}
+            {/if}
           </Collapsible.Content>
         </Collapsible.Root>
         {/if}
@@ -795,8 +885,22 @@
       ariaLabel="Group pledges"
       size="sm"
     />
-    <SwitchRow id="hangar-by-ship" size="sm" label="Group by ship" hint="Each ship with the paints, parts and CCUs for it nested under it; every pledge keeps its own row." checked={byShip} onchange={(v) => (byShip = v)} />
-    <SwitchRow id="hangar-all-items" size="sm" label="Show all items in every pledge" checked={allItems} onchange={(v) => (allItems = v)} />
+    <span class="text-muted-foreground text-xs">Nest by:</span>
+    <Segmented
+      options={[
+        { id: 'none', label: 'none' },
+        { id: 'ship', label: 'ship', hint: 'Each ship with the paints, parts and CCUs for it nested under it; every pledge keeps its own row' },
+        { id: 'both', label: 'ship + event', hint: 'Ships as above, then everything that relates to no ship split by event (Luminalia, Subscriber…). A paint from an event stays under its ship' },
+        { id: 'set', label: 'event', hint: 'One block per event or reward set (Luminalia, RSI Discovery, Subscriber…) with every pledge holding something from it; the rest sit under Not part of an event' },
+      ]}
+      bind:value={nest}
+      ariaLabel="Nest pledges under"
+      size="sm"
+    />
+    {#if grouped}
+      <SwitchRow id="hangar-sub-groups" size="sm" label="Sub-groups" checked={subGroups} onchange={(v) => (subGroups = v)} />
+    {/if}
+    <SwitchRow id="hangar-all-items" size="sm" label="Show all items" checked={allItems} onchange={(v) => (allItems = v)} />
     {#if setOptions.length}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
@@ -805,17 +909,28 @@
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="start" class="max-h-[60vh] w-72 overflow-y-auto">
-          <DropdownMenu.Label class="text-muted-foreground text-[11px] font-normal">Events (Luminalia, IAE, Subscriber…) and item collections ("RSI Disc.", "AA"). A pledge is hidden only when everything in it belongs to hidden sets — ships always stay.</DropdownMenu.Label>
+          <DropdownMenu.Label class="text-muted-foreground text-[11px] font-normal">Events and free rewards (Luminalia, IAE, Subscriber…), then item lines by brand or model ("Greycat Pyro", "AA"). A pledge is hidden only when everything in it belongs to hidden sets — ships always stay.</DropdownMenu.Label>
+          <!-- Keys typed here must not reach the menu's own type-ahead / arrow handling. -->
+          <div class="px-1 pt-1"><Input class="h-8" placeholder="Search sets" bind:value={setQuery} aria-label="Search sets" onkeydown={(e) => e.key !== 'Escape' && e.stopPropagation()} /></div>
           <div class="flex gap-1 px-1 py-1">
             <Button variant="outline" size="xs" onclick={() => (hiddenSets = setOptions.map(([s]) => s))}>Hide all</Button>
             <Button variant="outline" size="xs" disabled={!hiddenSets.length} onclick={() => (hiddenSets = [])}>Show all</Button>
           </div>
-          <DropdownMenu.Separator />
-          {#each setOptions as [s, n] (s)}
-            <DropdownMenu.CheckboxItem checked={hiddenSets.includes(s)} onCheckedChange={(v) => toggleSet(s, v)} closeOnSelect={false}>
-              <span class="flex-1">{s}</span><span class="text-muted-foreground text-xs">{n} pledge{n === 1 ? '' : 's'}</span>
-            </DropdownMenu.CheckboxItem>
+          {#each [{ title: 'Events & rewards', list: shownSets.filter(([s]) => eventSets.has(s)) }, { title: 'Item lines', list: shownSets.filter(([s]) => !eventSets.has(s)) }] as g (g.title)}
+            {#if g.list.length}
+              <DropdownMenu.Separator />
+              <div class="flex items-center gap-1 px-2 py-1">
+                <span class="text-muted-foreground flex-1 text-[11px] font-medium uppercase">{g.title}</span>
+                <Button variant="ghost" size="xs" onclick={() => (hiddenSets = [...new Set([...hiddenSets, ...g.list.map(([s]) => s)])])}>Hide these</Button>
+              </div>
+              {#each g.list as [s, n] (s)}
+                <DropdownMenu.CheckboxItem checked={hiddenSets.includes(s)} onCheckedChange={(v) => toggleSet(s, v)} closeOnSelect={false}>
+                  <span class="flex-1">{s}</span><span class="text-muted-foreground text-xs">{n} pledge{n === 1 ? '' : 's'}</span>
+                </DropdownMenu.CheckboxItem>
+              {/each}
+            {/if}
           {/each}
+          {#if !shownSets.length}<div class="text-muted-foreground px-2 py-2 text-xs">No set matches “{setQuery}”.</div>{/if}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
     {/if}
@@ -873,9 +988,9 @@
 {/snippet}
 
 {#snippet pledgeTable(rows: PledgeStack[])}
-          <!-- By ship every group is its own table under one sticky header: fixed column widths keep them lined up. -->
-          <Table.Root class={byShip ? 'table-fixed' : ''}>
-            {#if byShip}{@render cols()}{:else}{@render head()}{/if}
+          <!-- Grouped (by ship / by event) every group is its own table under one sticky header: fixed column widths keep them lined up. -->
+          <Table.Root class={grouped ? 'table-fixed' : ''}>
+            {#if grouped}{@render cols()}{:else}{@render head()}{/if}
             <Table.Body>
               {#each rows as s (s.rep.id)}
                 {@const p = s.rep}

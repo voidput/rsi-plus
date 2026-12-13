@@ -193,7 +193,7 @@ export interface ItemRow {
   image: string | null;
   category: Category;
   count: number;
-  pledges: { id: number; name: string; value: number; giftable: boolean; type: Pledge['type'] }[];
+  pledges: { id: number; name: string; value: number; giftable: boolean; type: Pledge['type']; date?: string; uec?: number }[];
   /** For ships: the catalog ship. */
   ship: CatalogShip | null;
   /** For paints/components/…: the catalog ships it fits (empty = unknown). */
@@ -226,7 +226,7 @@ export function inventory(pledges: Pledge[], ships: CatalogShip[]): ItemRow[] {
       const alone = items.filter((x) => !/insurance/i.test(x.title)).length === 1 && !/insurance/i.test(it.title);
       if (!r.image) r.image = it.image || (alone ? (p.image ?? null) : null) || null;
       r.count++;
-      r.pledges.push({ id: p.id, name: p.name, value: p.value, giftable: p.giftable, type: p.type });
+      r.pledges.push({ id: p.id, name: p.name, value: p.value, giftable: p.giftable, type: p.type, date: p.date, ...(p.uec ? { uec: p.uec } : {}) });
       r.giftable ||= p.giftable;
       if (category === 'ship') {
         r.lti ||= p.lti;
@@ -419,14 +419,15 @@ export function itemsCsv(list: ItemRow[]): string {
 }
 
 /** Known RSI events / promos (tested against the item title, then the pledge name). */
-const EVENTS: [RegExp, string][] = [
-  [/luminalia/i, 'Luminalia'],
+/** Third entry: a sale / expo (IAE, DefenseCon) — a set to hide, not a block of free event gifts. */
+const EVENTS: [RegExp, string, true?][] = [
+  [/luminalia|piconalia|good gift sweater/i, 'Luminalia'],
   [/coramor/i, 'Coramor'],
-  [/red festival|lunar new year/i, 'Red Festival'],
+  [/red festival|lunar new year|\byear of the \w+ envelope/i, 'Red Festival'],
   [/stella fortuna/i, 'Stella Fortuna'],
   [/day of the vara|vara/i, 'Day of the Vara'],
   [/invictus/i, 'Invictus Launch Week'],
-  [/\biae\b|intergalactic aerospace expo/i, 'IAE'],
+  [/\biae\b|intergalactic aerospace expo/i, 'IAE', true],
   [/foundation festival/i, 'Foundation Festival'],
   [/alien week/i, 'Alien Week'],
   [/xeno ?threat/i, 'XenoThreat'],
@@ -434,48 +435,97 @@ const EVENTS: [RegExp, string][] = [
   [/citizen ?con/i, 'CitizenCon'],
   [/anniversary/i, 'Anniversary'],
   [/best in show|\bbis\b/i, 'Best in Show'],
-  [/\b(subscriber|imperator|centurion)\b/i, 'Subscriber'],
+  [/\b(subscribers?|imperator|centurion)\b/i, 'Subscriber'],
   [/referral|recruit/i, 'Referral'],
   [/twitch ?con/i, 'TwitchCon'],
   [/\bjump ?town\b/i, 'Jumptown'],
   [/\bace astronaut\b/i, 'Ace Astronaut'],
+  [/chairman['’]s club/i, "Chairman's Club"],
+  [/\brsi disc(\.|overy)/i, 'RSI Discovery'],
+  [/pirate week/i, 'Pirate Week'],
+  [/defensecon/i, 'DefenseCon', true],
 ];
 
 /** First words that never name a series on their own. */
 const NOT_SERIES = new Set(['the', 'a', 'an', 'ship', 'paint', 'game', 'star', 'squadron', 'standalone', 'upgrade', 'lifetime', 'digital', 'rsi', 'light', 'medium', 'heavy']);
 
+/** Luminalia's daily gifts land 10–31 December; a free pledge created then that names nothing else is one. */
+const inLuminalia = (date: string | undefined) => {
+  const t = date ? Date.parse(date) : NaN;
+  if (!Number.isFinite(t)) return false;
+  const d = new Date(t);
+  return d.getMonth() === 11 && d.getDate() >= 10;
+};
+type RowPledge = ItemRow['pledges'][number];
+const free = (p: RowPledge) => !p.value && !p.uec;
+
 /**
  * Event / collection each non-ship item belongs to (row key → label): a known event (Luminalia, IAE, …) in the
- * title or its pledge's name, else the name prefix it shares with other items ("RSI Disc. Helmet" + "RSI Disc. Arms"
- * → "RSI Disc."; "AA Core" + "AA Legs" → "AA"). Paints only get known events — their prefix is the ship.
+ * title or its pledge's name; for items only in free pledges, the name prefix those pledges share ("RSI Disc.
+ * Collection Tier 4 Reward" + "RSI Disc. Personal Tier 1 Reward" → "RSI Disc."); else the name prefix the item shares
+ * with other items ("RSI Disc. Helmet" + "RSI Disc. Arms" → "RSI Disc."; "AA Core" + "AA Legs" → "AA"; paints skip
+ * this, their prefix is the ship); else, for a free gift created 10–31 December, Luminalia.
  */
 export function seriesOf(rows: ItemRow[]): Map<string, string> {
-  const out = new Map<string, string>();
-  const words = (t: string) => t.trim().split(/\s+/);
+  return new Map([...seriesInfo(rows)].map(([k, v]) => [k, v.label]));
+}
+
+/**
+ * `seriesOf` with what kind of set each is: `event` = a known event, or a set of free reward pledges (what people
+ * hide in the hangar); `sale` = that event is a sale or expo (IAE, DefenseCon); otherwise an item line — the brand / model prefix items share ("Greycat Pyro", "Gemini A03").
+ */
+export function seriesInfo(rows: ItemRow[]): Map<string, { label: string; event: boolean; sale?: true }> {
+  const out = new Map<string, { label: string; event: boolean }>();
+  // RSI mixes ' and ’ in the same name ("CC's" / "CC’s"): one spelling, so they land in one set.
+  const words = (t: string) => t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').trim().split(/\s+/);
   const prefixes = (t: string) => {
     const w = words(t);
-    return [w.slice(0, 2).join(' '), w[0]!].filter((p, i) => i === 1 || w.length > 2);
+    // "Kilgore & Poole Geist" → "Kilgore & Poole"; a prefix never ends on a bare "-" or ":" ("Upgrade -", "Galaxy -").
+    const two = w[1] === '&' && w.length > 3 ? w.slice(0, 3) : w.slice(0, 2);
+    const long = /^[^a-z0-9]+$/i.test(two[two.length - 1] ?? '') ? '' : two.join(' ').replace(/:$/, '');
+    const one = w[0]!.replace(/:$/, '');
+    return [...(long && w.length > two.length ? [long] : []), one];
+  };
+  const generic = (p: string) => {
+    const first = words(p)[0]!.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return words(p).length === 1 && (first.length < 2 || NOT_SERIES.has(first));
   };
   // How many distinct items share each prefix.
   const tally = new Map<string, number>();
   const cands = rows.filter((r) => r.category !== 'ship' && r.category !== 'paint' && r.category !== 'insurance' && r.category !== 'game');
   for (const r of cands) for (const p of new Set(prefixes(r.title).map((x) => x.toLowerCase()))) tally.set(p, (tally.get(p) ?? 0) + 1);
+  // Free reward pledges named as a set ("RSI Disc. Collection Tier 4 Reward", "RSI Disc. Personal Tier 1 Reward"):
+  // how many distinct free pledges share each name prefix. Their items rarely carry the set's name themselves.
+  const freePledges = new Map<number, string>();
+  // Only names that read like a reward series: a free pledge named after its one item ("Behring P4-AR Rifle") is not.
+  const rewardLike = /\b(rewards?|tier \d+|day \d+)\b/i;
+  for (const r of rows) for (const p of r.pledges) if (free(p) && rewardLike.test(p.name)) freePledges.set(p.id, p.name);
+  const pledgeTally = new Map<string, number>();
+  for (const name of freePledges.values()) for (const p of new Set(prefixes(name).map((x) => x.toLowerCase()))) pledgeTally.set(p, (pledgeTally.get(p) ?? 0) + 1);
+  const pledgeSeries = (name: string) => (rewardLike.test(name) ? prefixes(name) : []).find((p) => (pledgeTally.get(p.toLowerCase()) ?? 0) >= 2 && !generic(p));
 
   for (const r of rows) {
     if (r.category === 'ship' || r.category === 'insurance' || r.category === 'game') continue;
-    const ev = EVENTS.find(([re]) => re.test(r.title)) ?? EVENTS.find(([re]) => r.pledges.some((p) => re.test(p.name)));
+    // A holiday / in-game event anywhere beats a sale: the free "IAE 2956 Coin Display Case" in "2956 Best in Show
+    // Coin Display Case" is Best in Show, the "DefenseCon 2956 Referral Bonus" Dragonfly paint is Referral.
+    const named = (list: typeof EVENTS) => list.find(([re]) => re.test(r.title)) ?? list.find(([re]) => r.pledges.some((p) => re.test(p.name)));
+    const ev = named(EVENTS.filter((e) => !e[2])) ?? named(EVENTS);
     if (ev) {
-      out.set(r.key, ev[1]);
+      out.set(r.key, { label: ev[1], event: true, ...(ev[2] ? { sale: true as const } : {}) });
       continue;
     }
-    if (r.category === 'paint') continue;
+    // Only in free pledges: a shared reward-set name, else a December gift (Luminalia's "Myondo Knife").
+    const gifts = r.pledges.length && r.pledges.every(free);
+    const set = gifts ? r.pledges.map((p) => pledgeSeries(p.name)).find(Boolean) : undefined;
+    if (set) {
+      out.set(r.key, { label: set, event: true });
+      continue;
+    }
     // Longest shared prefix wins; a lone generic first word ("RSI", "Heavy") isn't a series, "RSI Disc." is.
-    const hit = prefixes(r.title).find((p) => {
-      const first = words(p)[0]!.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const single = words(p).length === 1;
-      return (tally.get(p.toLowerCase()) ?? 0) >= 2 && !(single && (first.length < 2 || NOT_SERIES.has(first)));
-    });
-    if (hit) out.set(r.key, hit);
+    const hit = r.category === 'paint' ? undefined : prefixes(r.title).find((p) => (tally.get(p.toLowerCase()) ?? 0) >= 2 && !generic(p));
+    if (hit) out.set(r.key, { label: hit, event: false });
+    // Last resort: a free gift from 10–31 December that matched nothing else (Luminalia's "Myondo Knife").
+    else if (gifts && r.pledges.every((p) => inLuminalia(p.date))) out.set(r.key, { label: 'Luminalia', event: true });
   }
   return out;
 }
@@ -517,8 +567,10 @@ export function paintCopiesNeeded(rows: ItemRow[], fleet: OwnedShip[]): Map<stri
 }
 
 // ---- hangar grouped by ship ----
-export type ShipRole = 'hull' | 'paint' | 'item' | 'ccu';
-const ROLE_RANK: Record<ShipRole, number> = { hull: 0, paint: 1, item: 2, ccu: 3 };
+/** `kit`: one pledge with both a paint and a part for the ship (a weapon kit that ships with its paint). */
+export type ShipRole = 'hull' | 'kit' | 'paint' | 'item' | 'ccu';
+const ROLE_RANK: Record<ShipRole, number> = { hull: 0, kit: 1, paint: 2, item: 3, ccu: 4 };
+const KIT_PART = new Set<ShipRole>(['kit', 'paint', 'item']);
 
 export interface ShipGroup {
   /** `s:<catalog ship id>`, `n:<item key>` for a hangar ship the catalog doesn't know, or `~` for pledges related to no ship. */
@@ -530,7 +582,7 @@ export interface ShipGroup {
   owned: boolean;
   /** Hull copies across the pledges. */
   hulls: number;
-  /** Hull pledges first, then paints, then other items, then CCUs; original order within each. */
+  /** Hull pledges first, then kits (paint + part), paints, other items, CCUs; original order within each. */
   pledges: Pledge[];
   /** Why each pledge is here (pledge id → role). */
   role: Map<number, ShipRole>;
@@ -548,14 +600,18 @@ export function shipGroups(pledges: Pledge[], ships: CatalogShip[]): ShipGroup[]
   const set = (pid: number, sid: number, role: ShipRole) => {
     const m = tie.get(pid) ?? new Map<number, ShipRole>();
     const cur = m.get(sid);
-    if (!cur || ROLE_RANK[role] < ROLE_RANK[cur]) m.set(sid, role);
+    if (cur && cur !== role && KIT_PART.has(cur) && KIT_PART.has(role)) m.set(sid, 'kit');
+    else if (!cur || ROLE_RANK[role] < ROLE_RANK[cur]) m.set(sid, role);
     tie.set(pid, m);
   };
   const shipById = new Map(ships.map((s) => [s.id, s]));
   const hulls = new Map<number, number>();
   /** Ships the catalog doesn't know, by pledge: group key, hangar name, copies. */
   const unknown = new Map<number, { key: string; label: string; hulls: number }[]>();
+  /** Pledges holding a ship part (weapon, turret, flight blade …) — with a paint for a ship, that is a kit for it. */
+  const parts = new Set<number>();
   for (const r of inventory(pledges, ships)) {
+    if (r.category === 'component') for (const p of r.pledges) parts.add(p.id);
     if (r.category === 'ship' && !r.ship) {
       for (const p of r.pledges) unknown.set(p.id, [...(unknown.get(p.id) ?? []), { key: `n:${r.key}`, label: r.title, hulls: r.count }]);
     } else if (r.category === 'ship' && r.ship) {
@@ -565,6 +621,8 @@ export function shipGroups(pledges: Pledge[], ships: CatalogShip[]): ShipGroup[]
       for (const s of r.fits) for (const p of r.pledges) set(p.id, s.id, r.category === 'paint' ? 'paint' : 'item');
     }
   }
+  // A weapon kit's part rarely names the ship ("Echion Repeater"); the paint beside it does.
+  for (const [pid, m] of tie) if (parts.has(pid)) for (const [sid, role] of m) if (role === 'paint') m.set(sid, 'kit');
   for (const p of pledges) {
     const to = p.upgrade ? matchShip(p.upgrade.toName, ships) : null;
     if (to) set(p.id, to.id, 'ccu');
