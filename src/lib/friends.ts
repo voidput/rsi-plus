@@ -19,6 +19,9 @@ export interface FriendNote {
   partyAt?: number;
   /** ms — no longer in the friend list (unfriended). Re-adding starts a fresh "added" time. */
   removedAt?: number;
+  /** Last known names, kept so a removed friend (gone from the list) can still be named. */
+  displayname?: string;
+  nickname?: string;
 }
 
 export const blankNote = (now = Date.now()): FriendNote => ({ note: '', tags: [], firstSeen: now, lastOnline: null });
@@ -110,16 +113,17 @@ export function touchNotes(notes: FriendNotes, friends: Member[], now = Date.now
     present.add(f.id);
     const n = out[f.id];
     const online = isOnline(statusOf(f));
+    const names = { displayname: f.displayname || f.nickname, nickname: f.nickname };
     if (!n) {
-      out[f.id] = { note: '', tags: [], firstSeen: baseline ? 0 : now, lastOnline: online ? now : null };
+      out[f.id] = { note: '', tags: [], firstSeen: baseline ? 0 : now, lastOnline: online ? now : null, ...names };
       changed = true;
     } else if (n.removedAt) {
       // Re-added (e.g. the same people for another party): new friendship, keep tags/note.
       const { removedAt: _r, partyAt: _p, ...rest } = n;
-      out[f.id] = { ...rest, firstSeen: now, party: false, lastOnline: online ? now : n.lastOnline };
+      out[f.id] = { ...rest, firstSeen: now, party: false, lastOnline: online ? now : n.lastOnline, ...names };
       changed = true;
-    } else if (online) {
-      out[f.id] = { ...n, lastOnline: now };
+    } else if (online || n.displayname !== names.displayname || n.nickname !== names.nickname) {
+      out[f.id] = { ...n, lastOnline: online ? now : n.lastOnline, ...names };
       changed = true;
     }
   }
@@ -145,10 +149,13 @@ export function noteEvents(before: FriendNotes, after: FriendNotes, friends: Mem
   for (const [id, n] of Object.entries(after)) {
     const prev = before[id];
     const m = by.get(id);
+    // Removed friends are no longer in `friends`: fall back to the names saved on their note.
+    const name = m?.displayname || m?.nickname || n.displayname || prev?.displayname || n.nickname || prev?.nickname || `Member ${id}`;
+    const nick = m?.nickname || n.nickname || prev?.nickname;
     if (n.firstSeen === now && prev?.firstSeen !== now && !n.removedAt) {
-      out.push({ key: `friend-added:${id}:${now}`, kind: 'friend', title: `${m?.displayname ?? `Member ${id}`} is now your friend`, body: m ? `@${m.nickname}` : 'Friend request accepted', url: 'hub.html#friends', at: now, seen: false });
+      out.push({ key: `friend-added:${id}:${now}`, kind: 'friend', title: `${name} is now your friend`, body: nick ? `@${nick}` : 'Friend request accepted', url: 'hub.html#friends', at: now, seen: false });
     } else if (n.removedAt === now && !prev?.removedAt) {
-      out.push({ key: `friend-gone:${id}:${now}`, kind: 'friend', title: `${m?.displayname ?? `Member ${id}`} is no longer on your friends list`, body: 'Unfriended, or they removed you', url: 'hub.html#friends', at: now, seen: false });
+      out.push({ key: `friend-gone:${id}:${now}`, kind: 'friend', title: `${name} is no longer on your friends list`, body: nick ? `@${nick} · unfriended, or they removed you` : 'Unfriended, or they removed you', url: 'hub.html#friends', at: now, seen: false });
     }
   }
   return out;

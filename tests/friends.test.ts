@@ -135,6 +135,14 @@ describe('noteEvents', () => {
     expect(ev.map((e) => e.title).sort()).toEqual(['Dc is now your friend', 'Member b is no longer on your friends list']);
     expect(ev.every((e) => e.kind === 'friend')).toBe(true);
   });
+
+  it('names a removed friend from the names saved on their note', () => {
+    const before = touchNotes({ x: { note: '', tags: [], firstSeen: 0, lastOnline: null } }, [m('x'), m('b')], 5)!;
+    expect(before.b).toMatchObject({ displayname: 'Db', nickname: 'nb' });
+    const after = touchNotes(before, [m('x')], 9)!;
+    const ev = noteEvents(before, after, [m('x')], 9);
+    expect(ev.map((e) => [e.title, e.body])).toEqual([['Db is no longer on your friends list', '@nb · unfriended, or they removed you']]);
+  });
 });
 
 describe('touchNotes forgets long-removed friends', () => {
