@@ -112,56 +112,108 @@ export interface HangarUpdate {
   changed: number;
 }
 
+/** Quick-update result for the buyback queue (`items` in place of `pledges`). */
+export interface BuybackUpdate extends Omit<HangarUpdate, 'pledges'> {
+  items: BuybackItem[];
+}
+
 const same = (a: Pledge, b: Pledge) => JSON.stringify({ ...a, page: 0 }) === JSON.stringify({ ...b, page: 0 });
 
 /**
- * Quick update against a saved hangar: RSI lists newest first, so read from page 1 until a page matches a stretch of
- * the saved list (same ids in the same order, same contents) and keep the saved rest after it. New pledges, and melts
- * / gifts / upgrades above that point, are picked up; a change further down needs a full reload. Nothing is saved on
- * the way (`onProgress` is for the progress bar only), so a stop or a failing page leaves the saved hangar as it was.
- * With no match it simply reads to the end, which is a full reload.
+ * Read `path` from page 1 until a page matches a stretch of `saved` (same keys in the same order, `same` contents),
+ * then keep the saved rest after it. RSI lists hangar and buyback newest first, so new entries and removals above
+ * that point are picked up; a change further down needs a full reload. Nothing is saved on the way (`onProgress` is
+ * for the progress bar), so a stop or a failing page leaves the saved list as it was. No match = reads to the end.
  */
-export async function updateHangar(
-  saved: Pledge[],
+async function quickUpdate<T extends { id: number; page?: number }>(
+  path: string,
+  parse: (d: ParentNode) => T[],
+  saved: T[],
+  key: (t: T) => string,
+  same: (fresh: T, old: T) => boolean,
   onProgress?: (p: { page: number; pages?: number; count: number }) => void,
   signal?: AbortSignal,
-): Promise<HangarUpdate> {
-  const at = new Map(saved.map((p, i) => [p.id, i]));
-  const read: Pledge[] = [];
-  const seen = new Set<number>();
+) {
+  const at = new Map(saved.map((p, i) => [key(p), i]));
+  const read: T[] = [];
+  const seen = new Set<string>();
   let pages: number | undefined;
   let per = 0;
-  let tail: Pledge[] = [];
+  let tail: T[] = [];
   let fetched = 0;
   for (let page = 1; page < 500; page++) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const doc = await getPage('/account/pledges', page);
+    const doc = await getPage(path, page);
     fetched++;
     pages = pageCount(doc) ?? pages;
-    const items = parseHangarPage(doc);
-    const fresh = items.filter((i) => !seen.has(i.id));
+    const items = parse(doc);
+    const fresh = items.filter((i) => !seen.has(key(i)));
     if (!items.length || !fresh.length) break; // empty, or RSI repeating the last page
     per ||= items.length;
-    for (const i of fresh) (seen.add(i.id), (i.page = page), read.push(i));
+    for (const i of fresh) (seen.add(key(i)), (i.page = page), read.push(i));
     onProgress?.({ page, pages, count: read.length });
-    const idx = items.map((i) => at.get(i.id) ?? -1);
+    const idx = items.map((i) => at.get(key(i)) ?? -1);
     const anchored = idx[0]! >= 0 && idx.every((n, k) => n === idx[0]! + k && same(items[k]!, saved[n]!));
     if (anchored) {
-      tail = saved.slice(idx[idx.length - 1]! + 1).filter((p) => !seen.has(p.id));
+      tail = saved.slice(idx[idx.length - 1]! + 1).filter((p) => !seen.has(key(p)));
       break;
     }
     if (items.length < 10) break;
     if (page > 20) await sleep(400);
   }
-  const pledges = [...read, ...tail.map((p, i) => ({ ...p, page: Math.floor((read.length + i) / (per || 10)) + 1 }))];
-  const kept = new Set(pledges.map((p) => p.id));
+  const list: T[] = [...read, ...tail.map((p, i): T => ({ ...p, page: Math.floor((read.length + i) / (per || 10)) + 1 }))];
+  const kept = new Set(list.map(key));
   return {
-    pledges,
+    list,
+    read,
     pages: fetched,
-    added: read.filter((p) => !at.has(p.id)).length,
-    removed: saved.filter((p) => !kept.has(p.id)).length,
-    changed: read.filter((p) => at.has(p.id) && !same(p, saved[at.get(p.id)!]!)).length,
+    added: read.filter((p) => !at.has(key(p))).length,
+    removed: saved.filter((p) => !kept.has(key(p))).length,
+    changed: read.filter((p) => at.has(key(p)) && !same(p, saved[at.get(key(p))!]!)).length,
   };
+}
+
+/** Quick update against a saved hangar (`quickUpdate`): new pledges, and melts / gifts / upgrades near the top. */
+export async function updateHangar(
+  saved: Pledge[],
+  onProgress?: (p: { page: number; pages?: number; count: number }) => void,
+  signal?: AbortSignal,
+): Promise<HangarUpdate> {
+  const { list, read: _r, ...u } = await quickUpdate('/account/pledges', parseHangarPage, saved, (p) => String(p.id), same, onProgress, signal);
+  return { pledges: list, ...u };
+}
+
+/** What the buyback list page itself says about an entry (contents / price come from its own page, read separately). */
+const buybackListKey = (b: BuybackItem) => (b.id ? String(b.id) : `${b.name}|${b.date}`);
+const LIST_FIELDS = ['id', 'name', 'date', 'type', 'upgrade', 'url'] as const;
+const sameListed = (a: BuybackItem, b: BuybackItem) => LIST_FIELDS.every((f) => JSON.stringify(a[f] ?? null) === JSON.stringify(b[f] ?? null));
+
+/**
+ * Quick update of the saved buyback queue (`quickUpdate`): pledges just melted show up, ones bought back near the top
+ * leave. Entries still there keep the contents and price already read from their own pages.
+ */
+export async function updateBuyback(
+  saved: BuybackItem[],
+  onProgress?: (p: { page: number; pages?: number; count: number }) => void,
+  signal?: AbortSignal,
+): Promise<BuybackUpdate> {
+  let tokens: number | null = null;
+  const parse = (doc: ParentNode) => {
+    const t = parseBuybackTokens(doc);
+    if (t != null) tokens = Math.max(tokens ?? 0, t);
+    return parseBuybackPage(doc);
+  };
+  const old = new Map(saved.map((b) => [buybackListKey(b), b]));
+  const { list, read: _r, ...u } = await quickUpdate('/account/buy-back-pledges', parse, saved, buybackListKey, sameListed, onProgress, signal);
+  // Page 1 was read: its token notice (or the lack of one) is current.
+  if (u.pages) saveTokens(tokens ?? 0);
+  const items = list.map((b) => {
+    const prev = old.get(buybackListKey(b));
+    if (!prev || prev === b || !sameListed(b, prev)) return b;
+    const { items: it, contained, price, listPrice, sku, detailAt } = prev;
+    return { ...b, contained, ...(it ? { items: it } : {}), ...(price != null ? { price } : {}), ...(listPrice != null ? { listPrice } : {}), ...(sku != null ? { sku } : {}), ...(detailAt != null ? { detailAt } : {}) };
+  });
+  return { items, ...u };
 }
 
 /**

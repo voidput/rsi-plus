@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadHangar, pageCount, updateHangar } from '@/lib/account';
+import { loadBuyback, loadHangar, pageCount, updateBuyback, updateHangar } from '@/lib/account';
 
 const li = (id: number) => `<li><input class="js-pledge-id" value="${id}"><input class="js-pledge-name" value="Pledge ${id}"><input class="js-pledge-value" value="$10.00 USD"></li>`;
 const page = (ids: number[], pages = 0) => `<html><body><ul class="list-items">${ids.map(li).join('')}</ul>${pages ? `<div class="pager">${Array.from({ length: pages }, (_, i) => `<a href="/account/pledges?page=${i + 1}&pagesize=50">${i + 1}</a>`).join('')}</div>` : ''}</body></html>`;
@@ -104,5 +104,22 @@ describe('updateHangar', () => {
     const old = await saved({ 1: ids(1, 10), 2: ids(11, 1) });
     mockPages({ 1: page(ids(50, 10)), 2: 'fail' });
     await expect(updateHangar(old)).rejects.toThrow(/HTTP 500/);
+  });
+});
+
+describe('updateBuyback', () => {
+  const bli = (id: number) => `<li><h3>Pledge ${id}</h3><a href="/pledge/buyback/${id}">Buy back</a></li>`;
+  const bpage = (list: number[]) => `<html><body><ul class="list-items">${list.map(bli).join('')}</ul></body></html>`;
+
+  it('reads only until a page anchors; kept entries keep their contents and price', async () => {
+    mockPages({ 1: bpage(ids(100, 10)), 2: bpage(ids(110, 10)), 3: bpage(ids(120, 2)) });
+    const old = (await loadBuyback(() => {})).map((b) => (b.id === 115 ? { ...b, items: [{ title: 'Knife', kind: 'FPS' }], contained: 'Knife', price: 500, detailAt: 1 } : b));
+    // 2 fresh melts on top.
+    const calls = mockPages({ 1: bpage([1, 2, ...ids(100, 8)]), 2: bpage(ids(108, 10)), 3: bpage(ids(118, 4)) });
+    const u = await updateBuyback(old);
+    expect(calls).toEqual([1, 2]);
+    expect(u).toMatchObject({ added: 2, removed: 0, changed: 0, pages: 2 });
+    expect(u.items.map((b) => b.id)).toEqual([1, 2, ...ids(100, 22)]);
+    expect(u.items.find((b) => b.id === 115)).toMatchObject({ price: 500, contained: 'Knife', detailAt: 1 });
   });
 });
