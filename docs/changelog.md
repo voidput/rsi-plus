@@ -1,11 +1,13 @@
 ---
 title: Changelog
 tags: [changelog]
-updated: 2026-12-12
+updated: 2026-12-18
 ---
 # Changelog
 
 ## Unreleased
+
+## 0.31.0 — 2026-12-18
 - Buyback: new *Update* button. It reads from the newest entry down and stops at the first page that matches what is saved, like the hangar's *Update*. Entries still in the queue keep the contents and prices already read. *Reload all* reads the whole queue again as before.
 - Hangar: the *Group by ship* switch is now *Nest by: none | ship | ship + event | event*. *Ship + event* keeps the ship blocks and splits what relates to no ship by event. Blocks have foldable sub-groups: a ship's own pledges, *Kits (paint + parts)* for a pledge that holds both a paint and a part for the ship, *Paints*, *Parts & gear* and *Upgrades*; an event by year (*Luminalia 2956*, *Luminalia 2955*). A *Sub-groups* switch turns them off. Each holiday, in-game event or reward set (Luminalia, RSI Discovery, Subscriber …) gets its own foldable block with every free pledge that holds something from it; paid pledges and sales (IAE, DefenseCon) are not blocks; the rest sit under *Not part of an event*. A pledge with items from two events shows under both.
 - Hangar → *Hide sets*: the menu has a search box and two parts. *Events & rewards* (Luminalia, IAE, Subscriber …) comes first, then *Item lines*, the brand or model names items share (*Greycat Pyro*, *Gemini A03*). Each part has a *Hide these* button.

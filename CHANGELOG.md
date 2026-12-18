@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.31.0](https://github.com/voidput/rsi-plus/compare/v0.30.0...v0.31.0) (2026-12-18)
+
+
+### Features
+
+* **buyback:** Update button; reloads feed hangar changes ([6b43462](https://github.com/voidput/rsi-plus/commit/6b4346228c62daaf9cb002b3cb84fb7bfc2a223b))
+* **hangar:** nest by ship/event with sub-groups; Hide sets events and item lines ([15d6dec](https://github.com/voidput/rsi-plus/commit/15d6dec0a3672a9db619f15dccb8d5d57e871fc3))
+* **storelog:** log in-place renames with the additions ([91f064d](https://github.com/voidput/rsi-plus/commit/91f064d4db169ce2468ccabfcee38ebf3af445bd))
+* **storelog:** log renames; fix subscriber store thumbnails ([ee52e33](https://github.com/voidput/rsi-plus/commit/ee52e3347b3f21bd5fb1d89c58fa6830498ed195))
+
+
+### Bug Fixes
+
+* **browse:** resolve host-less store thumbnails against RSI ([69e8024](https://github.com/voidput/rsi-plus/commit/69e80247836c6444c76b316a312549130af5ae70))
+* **feed:** name a removed friend instead of Member &lt;id&gt; ([cc185bc](https://github.com/voidput/rsi-plus/commit/cc185bc9a706e259567c9eb95bd49001ae8d4e8e))
+
 ## [0.30.0](https://github.com/voidput/rsi-plus/compare/v0.29.0...v0.30.0) (2026-12-12)
 
 
