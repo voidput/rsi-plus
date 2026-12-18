@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.31.1](https://github.com/voidput/rsi-plus/compare/v0.31.0...v0.31.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **storelog:** outage hold expires; show holds with a release button ([d6e50fd](https://github.com/voidput/rsi-plus/commit/d6e50fd527cd19618ab610128939499ce9d20aaa))
+* **storelog:** outage hold expires; show holds with a release button ([22f99fc](https://github.com/voidput/rsi-plus/commit/22f99fc7bf42b8ce1db5d01871a05bc5e9e919db))
+
 ## [0.31.0](https://github.com/voidput/rsi-plus/compare/v0.30.0...v0.31.0) (2026-12-18)
 
 

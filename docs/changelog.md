@@ -6,6 +6,8 @@ updated: 2026-12-18
 # Changelog
 
 ## Unreleased
+
+## 0.31.1 — 2026-12-18
 - Fixed: Store changes went silent for CCUs, standalone ships or packs after a big sale ended. A guard holds back a list that suddenly drops to under half its size, so a failed read never shows as a mass delisting; after IAE the lists stayed that small, and the guard never let go, so nothing in them was logged again. A list that is still small on three checks over 12 hours is now taken as real and its removals are logged once. While a list is held, what is new or renamed in it is still logged.
 - Store changes: a list on hold now shows there (*On hold: CCUs 231 → 84*), with when it will be logged and a *Log removals now* button for when the drop is real, such as a sale that just ended.
 
