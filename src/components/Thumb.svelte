@@ -10,7 +10,7 @@
   import { cn } from '@/lib/utils';
 
   let {
-    src,
+    src: rawSrc,
     name,
     width = 48,
     height = 27,
@@ -28,6 +28,9 @@
     placeholderHint?: string;
     class?: string;
   } = $props();
+
+  /** RSI gives some thumbs (subscriber store) as `media/<id>/…` with no host; on an extension page that resolves to a file in the bundle. */
+  const src = $derived(rawSrc ? new URL(rawSrc, 'https://robertsspaceindustries.com').href : rawSrc);
 
   /**
    * The Tooltip mounts on the first hover only: a bits-ui Tooltip per row (state, ids, floating setup) made a

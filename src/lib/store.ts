@@ -600,7 +600,7 @@ export const mapListing = (r: RawListing): StorePaint => ({
   price: r.price.amount,
   discounted: r.price.discounted ?? r.price.amount,
   available: !!r.stock?.available,
-  thumb: r.media?.thumbnail?.storeSmall ?? null,
+  thumb: r.media?.thumbnail?.storeSmall ? new URL(r.media.thumbnail.storeSmall, SPECTRUM_ORIGIN).href : null,
   ...((r.tags ?? []).some((g) => /limited/i.test(g.name)) ? { limited: true as const } : {}),
 });
 
