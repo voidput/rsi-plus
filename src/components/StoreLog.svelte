@@ -11,7 +11,7 @@
   import type { GameShip } from '@/lib/items';
   import { ccuTargets, ownedHulls as ownedHullMap, ownedTitleCount, ownedTitleCounts } from '@/lib/owned-counts';
   import { fetchStoreItems, isBestValue, isLimitedTime, isLowStock, isNewListing, STORE_CATEGORIES, usd, type Catalog, type StoreListing } from '@/lib/store';
-  import { cleanLog, dismiss, listingEntries, mergeChanges, skuName, tally, type EntryKind, type MergedChange, type StoreChange, type StoreEntry, type StoreSnapshot } from '@/lib/storelog';
+  import { HOLD_COPIES, HOLD_MS, catalogEntries, cleanLog, dismiss, listingEntries, mergeChanges, skuName, tally, type EntryKind, type MergedChange, type StoreChange, type StoreEntry, type StoreSnapshot } from '@/lib/storelog';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import X from '@lucide/svelte/icons/x';
   import ShoppingCart from '@lucide/svelte/icons/shopping-cart';
@@ -19,7 +19,7 @@
   import { addStandalone } from '@/lib/cart';
   import { bg } from '@/lib/messages';
   import { cooldownLeft, cooldownMsg, cooldownReset } from '@/lib/cooldown';
-  import { saveStoreCopy } from '@/lib/storelog-save';
+  import { releaseHolds, saveStoreCopy } from '@/lib/storelog-save';
   import { createCartLedger } from '@/lib/cart-ui.svelte';
   import { cn } from '@/lib/utils';
   import { insuranceOf, insuranceTag, isInsurance } from '@/lib/bundle';
@@ -32,6 +32,7 @@
   import OpenCartButton from './OpenCartButton.svelte';
   import Empty from './Empty.svelte';
   import * as Card from '@/components/ui/card';
+  import * as Alert from '@/components/ui/alert';
   import { Button } from '@/components/ui/button';
 
   let log = $state<StoreChange[]>([]);
@@ -67,6 +68,40 @@
       error = (e as Error).message;
     } finally {
       loading = false;
+    }
+  }
+
+  /**
+   * Lists the outage guard is holding (`lib/storelog.ts`): each dropped to under half, so its removals wait until it is
+   * still that small on `HOLD_COPIES` checks over `HOLD_MS` — or until *Log removals now*.
+   */
+  const holds = $derived.by(() => {
+    const now = { catalog: cat ? catalogEntries(cat) : null, listing: listing ? listingEntries(listing) : null };
+    return (['catalog', 'listing'] as const).flatMap((src) =>
+      Object.entries(snap[src]?.held ?? {}).map(([kind, h]) => ({
+        kind: kind as EntryKind,
+        was: snap[src]!.entries.filter((e) => e.kind === kind).length,
+        // The snapshot keeps a held list's old entries, so the size now comes from the saved copy.
+        now: now[src]?.filter((e) => e.kind === kind).length ?? null,
+        due: h.since + HOLD_MS,
+        left: Math.max(0, HOLD_COPIES - h.n),
+      })),
+    );
+  });
+  let releasing = $state(false);
+  async function release() {
+    if (releasing) return;
+    releasing = true;
+    error = '';
+    try {
+      // Plain copies: a `$state` proxy handed to chrome.storage is saved as `{}`.
+      const c = $state.snapshot(cat) as Catalog | null;
+      const l = $state.snapshot(listing) as StoreListing | null;
+      await releaseHolds({ ...(c ? { catalog: catalogEntries(c) } : {}), ...(l ? { listing: listingEntries(l) } : {}) });
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      releasing = false;
     }
   }
 
@@ -250,6 +285,15 @@
     {#if error}<p class="text-destructive pt-1 text-xs" role="alert">{error}</p>{/if}
   </Card.Header>
   <Card.Content>
+    {#if holds.length}
+      <Alert.Root variant="warning" class="mb-3">
+        <Alert.Title>On hold: {holds.map((h) => `${kindPlural(h.kind)} ${h.was}${h.now == null ? '' : ` → ${h.now}`}`).join(', ')}</Alert.Title>
+        <Alert.Description class="text-xs">
+          {holds.length === 1 ? 'This list' : 'These lists'} dropped to under half. RSI sometimes answers with part of the store, so the removals are not logged yet: if {holds.length === 1 ? 'it is' : 'they are'} still this small on {HOLD_COPIES} checks ({Math.max(...holds.map((h) => h.left))} to go) and after {when(Math.max(...holds.map((h) => h.due)))}, they are logged by themselves. If a sale just ended, the drop is real.
+          <Button variant="outline" size="xs" class="ml-1 align-baseline" disabled={releasing} onclick={release}>{releasing ? 'Logging…' : 'Log removals now'}</Button>
+        </Alert.Description>
+      </Alert.Root>
+    {/if}
     {#if !log.length}
       <Empty>
         {Number.isFinite(since) ? 'No changes yet: the store looks the same as at the first check.' : 'Nothing recorded yet: the first check sets the baseline, changes after it show up here.'}

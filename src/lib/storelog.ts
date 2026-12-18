@@ -6,6 +6,9 @@
  * Outage guard: RSI sometimes answers a query with nothing (a session hiccup, a GraphQL error dressed as data). A
  * group (CCUs, standalones, one listing category) that shrinks to under half of what it was is left alone — its old
  * entries stay in the snapshot and no removals are logged for it — so a bad fetch never reads as a mass delisting.
+ * A hold ends by itself: when the group is still that small on `HOLD_COPIES` copies in a row over `HOLD_MS`, the store
+ * really shrank (a sale ended: IAE's ~230 CCU targets back to ~85) and the removals are logged. Without that the group
+ * stayed frozen for good — nothing added, renamed or removed in it was ever logged again.
  */
 import type { Catalog, StoreCategory, StoreListing } from './store';
 
@@ -34,7 +37,11 @@ export interface StoreChange {
   entries: StoreEntry[];
 }
 /** Last seen entries per source; a source is compared only against its own previous copy. */
-export type StoreSnapshot = Partial<Record<'catalog' | 'listing', { at: number; entries: StoreEntry[] }>>;
+export type StoreSnapshot = Partial<Record<'catalog' | 'listing', { at: number; entries: StoreEntry[]; held?: Holds }>>;
+/** Groups the outage guard is holding: when the hold began and on how many copies in a row; `release` = you said it is real. */
+export type Holds = Partial<Record<EntryKind, { since: number; n: number; release?: true }>>;
+export const HOLD_COPIES = 3;
+export const HOLD_MS = 12 * 3_600_000;
 
 export const MAX_CHANGES = 400;
 
@@ -111,6 +118,14 @@ export function dismiss(log: StoreChange[], at: number, action: StoreChange['act
   });
 }
 
+/** Groups that shrank to under half of what they were (4+ entries before): a bad fetch, or a sale that ended. */
+export function collapsed(prev: StoreEntry[], next: StoreEntry[]): Set<EntryKind> {
+  const count = (list: StoreEntry[]) => list.reduce((m, e) => m.set(e.kind, (m.get(e.kind) ?? 0) + 1), new Map<EntryKind, number>());
+  const before = count(prev);
+  const after = count(next);
+  return new Set([...before].filter(([k, n]) => n >= 4 && (after.get(k) ?? 0) < n / 2).map(([k]) => k));
+}
+
 const sameName = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /**
@@ -118,25 +133,31 @@ const sameName = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLower
  * `renamed` = same key under a new name ("Ballista" → "HM6 Ballista"): RSI renames in place, so the id never reads as
  * new — each carries the old name in `was`.
  */
-export function diffEntries(prev: StoreEntry[], next: StoreEntry[]): { added: StoreEntry[]; removed: StoreEntry[]; renamed: StoreEntry[]; keep: StoreEntry[] } {
-  const count = (list: StoreEntry[]) => list.reduce((m, e) => m.set(e.kind, (m.get(e.kind) ?? 0) + 1), new Map<EntryKind, number>());
-  const before = count(prev);
-  const after = count(next);
-  const held = new Set([...before].filter(([k, n]) => n >= 4 && (after.get(k) ?? 0) < n / 2).map(([k]) => k));
+export function diffEntries(prev: StoreEntry[], next: StoreEntry[], held: Set<EntryKind> = collapsed(prev, next)): { added: StoreEntry[]; removed: StoreEntry[]; renamed: StoreEntry[]; keep: StoreEntry[] } {
   // No Concierge row at all in this copy: the session can't see them (logged out / not Concierge), not a delisting.
   const vipHeld = !next.some((e) => e.vip);
   const isHeld = (e: StoreEntry) => held.has(e.kind) || (vipHeld && !!e.vip);
   const had = new Map(prev.map((e) => [e.key, e.name]));
   const has = new Set(next.map((e) => e.key));
   return {
-    added: next.filter((e) => !had.has(e.key) && !held.has(e.kind)),
+    // A held group still logs what is new or renamed in it: those entries did come back.
+    added: next.filter((e) => !had.has(e.key)),
     renamed: next.flatMap((e) => {
       const old = had.get(e.key);
-      return old != null && !held.has(e.kind) && !sameName(old, e.name) ? [{ ...e, was: old }] : [];
+      return old != null && !sameName(old, e.name) ? [{ ...e, was: old }] : [];
     }),
     removed: prev.filter((e) => !has.has(e.key) && !isHeld(e)),
     keep: prev.filter(isHeld),
   };
+}
+
+/** Every hold marked as real (the *Log removals now* button): the next copy of each source lets its removals through. */
+export function releaseAll(snap: StoreSnapshot): StoreSnapshot {
+  const out: StoreSnapshot = {};
+  for (const [src, v] of Object.entries(snap) as [keyof StoreSnapshot, NonNullable<StoreSnapshot['catalog']>][]) {
+    out[src] = v.held ? { ...v, held: Object.fromEntries(Object.entries(v.held).map(([k, h]) => [k, { ...h, release: true as const }])) } : v;
+  }
+  return out;
 }
 
 /**
@@ -153,7 +174,14 @@ export function recordStore(
   const prev = snap[source];
   if (!next.length) return { snap, log, logged: [] }; // nothing at all came back: not a store with nothing in it
   if (!prev) return { snap: { ...snap, [source]: { at: now, entries: next } }, log, logged: [] };
-  const d = diffEntries(prev.entries, next);
+  // Still collapsed on enough copies for long enough → not an outage: let the removals through and end the hold.
+  const held: Holds = {};
+  for (const k of collapsed(prev.entries, next)) {
+    const was = prev.held?.[k];
+    const h = { since: was?.since ?? now, n: (was?.n ?? 0) + 1 };
+    if (!was?.release && (h.n < HOLD_COPIES || now - h.since < HOLD_MS)) held[k] = h;
+  }
+  const d = diffEntries(prev.entries, next, new Set(Object.keys(held) as EntryKind[]));
   const byName = (a: StoreEntry, b: StoreEntry) => a.name.localeCompare(b.name);
   const logged: StoreChange[] = [];
   // A rename is logged with the additions (under its new name, `was` = the old one): to a reader it is a new listing.
@@ -161,7 +189,7 @@ export function recordStore(
   if (d.removed.length) logged.push({ at: now, action: 'remove', entries: [...d.removed].sort(byName) });
   const kept = new Set(next.map((e) => e.key));
   return {
-    snap: { ...snap, [source]: { at: now, entries: [...next, ...d.keep.filter((e) => !kept.has(e.key))] } },
+    snap: { ...snap, [source]: { at: now, entries: [...next, ...d.keep.filter((e) => !kept.has(e.key))], ...(Object.keys(held).length ? { held } : {}) } },
     log: [...logged, ...log].slice(0, MAX_CHANGES),
     logged,
   };

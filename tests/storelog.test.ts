@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogEntries, cleanLog, dismiss, listingEntries, mergeChanges, recordStore, skuName, tally, type StoreEntry } from '@/lib/storelog';
+import { catalogEntries, cleanLog, dismiss, listingEntries, mergeChanges, recordStore, releaseAll, skuName, tally, type StoreEntry } from '@/lib/storelog';
 import type { Catalog, CatalogShip, StoreListing } from '@/lib/store';
 
 const e = (id: number, kind: StoreEntry['kind'] = 'paints', name = `Item ${id}`): StoreEntry => ({ key: `item:${id}`, name, price: 1000, kind });
@@ -45,6 +45,46 @@ describe('recordStore', () => {
     expect(ids(r.snap.listing!.entries).sort()).toEqual([...ids(paints), 'item:101'].sort());
     // Paints back to normal next time: no "added" flood.
     expect(recordStore(r.snap, r.log, 'listing', [...paints, e(101, 'gear')], 3).logged).toEqual([]);
+  });
+
+  it('a group that stays collapsed (a sale ended) is released after enough copies over enough time', () => {
+    const H = 3_600_000;
+    const ccus = Array.from({ length: 10 }, (_, i) => e(i, 'ccu'));
+    let r = recordStore({}, [], 'catalog', ccus, 0);
+    const after = [ccus[0]!, ccus[1]!];
+    r = recordStore(r.snap, r.log, 'catalog', after, 1 * H);
+    expect(r.logged).toEqual([]);
+    // Held, but what is new or renamed in the group is still logged.
+    const more = [...after, e(50, 'ccu', 'New hull CCU')];
+    r = recordStore(r.snap, r.log, 'catalog', more, 2 * H);
+    expect(r.logged.map((c) => [c.action, ids(c.entries)])).toEqual([['add', ['item:50']]]);
+    // Third copy but only 2 h in: still held. Three copies and 12 h: released.
+    r = recordStore(r.snap, r.log, 'catalog', more, 3 * H);
+    expect(r.logged).toEqual([]);
+    r = recordStore(r.snap, r.log, 'catalog', more, 14 * H);
+    expect(r.logged.map((c) => [c.action, c.entries.length])).toEqual([['remove', 8]]);
+    expect(r.snap.catalog).toEqual({ at: 14 * H, entries: more });
+    expect(recordStore(r.snap, r.log, 'catalog', more, 15 * H).logged).toEqual([]);
+  });
+
+  it('releaseAll: the next copy logs the removals, whatever the hold\'s age', () => {
+    const ccus = Array.from({ length: 10 }, (_, i) => e(i, 'ccu'));
+    let r = recordStore({}, [], 'catalog', ccus, 0);
+    r = recordStore(r.snap, r.log, 'catalog', [ccus[0]!], 1);
+    expect(r.logged).toEqual([]);
+    r = recordStore(releaseAll(r.snap), r.log, 'catalog', [ccus[0]!], 2);
+    expect(r.logged.map((c) => [c.action, c.entries.length])).toEqual([['remove', 9]]);
+    expect(r.snap.catalog).toEqual({ at: 2, entries: [ccus[0]] });
+  });
+
+  it('a hold that recovers starts over', () => {
+    const ccus = Array.from({ length: 10 }, (_, i) => e(i, 'ccu'));
+    let r = recordStore({}, [], 'catalog', ccus, 0);
+    r = recordStore(r.snap, r.log, 'catalog', [ccus[0]!], 1);
+    expect(r.snap.catalog!.held).toEqual({ ccu: { since: 1, n: 1 } });
+    r = recordStore(r.snap, r.log, 'catalog', ccus, 2);
+    expect(r.snap.catalog!.held).toBeUndefined();
+    expect(r.logged).toEqual([]);
   });
 
   it('an empty copy is ignored', () => {
