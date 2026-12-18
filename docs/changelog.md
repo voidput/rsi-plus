@@ -13,6 +13,8 @@ updated: 2026-12-12
 - Hangar → *Hide sets*, item lines: names spelled with ’ or ' are one set (*CC's Conversions* was listed twice), *Kilgore & Poole* and *Klaus & Werner* are no longer cut at the &, and *Upgrade -* is gone.
 - Fixed: *Reload all* on the Hangar tab never put new or removed pledges in the Feed. It compared against the half-read list instead of the last complete one. Reloads from the CCU planner and Paint rebuy now add them to the Feed too.
 - Fixed: the Feed named a removed friend *Member 1234567* instead of their name. RSI+ now remembers each friend's name while they are on your list.
+- Store changes: a listing RSI renames in place (*Ballista* → *HM6 Ballista*, *Spartan - Polar Paint* → *HM6 - Polar Paint*) is now logged with the additions, marked *was <old name>*. It kept its store id, so it never read as new.
+- Fixed: Subscribers Store pictures were blank. RSI sends those addresses without a host.
 
 ## 0.30.0 — 2026-12-12
 - Ship catalog: *Insurance* filter (LTI, 120 mo …): hulls you can buy now with that insurance, as a standalone or in a pack. Standalone offers show their insurance too.
