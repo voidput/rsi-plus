@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fmtNum } from '@/lib/fmt';
   import { nearView } from '@/lib/near-view';
-  import { loadBuyback, loadBuybackDetails } from '@/lib/account';
+  import { loadBuyback, loadBuybackDetails, updateBuyback } from '@/lib/account';
   import { addStandalone } from '@/lib/cart';
   import { createCartLedger } from '@/lib/cart-ui.svelte';
   import { hangarState, type BuybackItem, type PledgeType } from '@/lib/hangar';
@@ -147,7 +147,7 @@
   }
 
   async function load(resume = false) {
-    error = '';
+    error = updated = '';
     ctrl = new AbortController();
     const from = resume && data && !data.complete ? { page: data.page ?? 0, items: $state.snapshot(data.items) as BuybackItem[] } : undefined;
     loading = { page: from?.page ?? 0, count: from?.items.length ?? 0 };
@@ -164,6 +164,25 @@
       if (!items.length) error = 'No buyback items found. If you do have some, the page layout may have changed — please report it.';
     } catch (e) {
       if ((e as Error).name !== 'AbortError') error = `${(e as Error).message}${data?.items.length ? ' — what was read so far is kept; Resume to continue.' : ''}`;
+    } finally {
+      loading = null;
+    }
+  }
+
+  /** Quick update: read from the top until the pages match what's saved; contents / prices already read are kept. */
+  let updated = $state('');
+  async function update() {
+    error = updated = '';
+    if (!data?.complete || !data.items.length) return load(false);
+    ctrl = new AbortController();
+    loading = { page: 0, count: 0 };
+    try {
+      const u = await updateBuyback($state.snapshot(data.items) as BuybackItem[], (p) => (loading = p), ctrl.signal);
+      await save({ at: Date.now(), items: u.items, complete: true });
+      const what = [u.added && `${u.added} new`, u.changed && `${u.changed} changed`, u.removed && `${u.removed} gone`].filter(Boolean).join(', ');
+      updated = `${what || 'No changes'} · read ${u.pages} page${u.pages === 1 ? '' : 's'}`;
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') error = `${(e as Error).message} — the saved buyback is unchanged.`;
     } finally {
       loading = null;
     }
@@ -363,7 +382,7 @@
             {withoutDetail ? `Load contents & prices (${withoutDetail})` : 'Refresh contents & prices'}
           </TipButton>
         {/if}
-        <LoadActions {loading} {data} noun="buyback" onstop={() => ctrl?.abort()} onload={load}>
+        <LoadActions {loading} {data} noun="buyback" onstop={() => ctrl?.abort()} onload={load} onupdate={update} updateHint="Reads from the newest entry down and stops at the first page that matches what is saved, keeping contents and prices already read. Older changes need Reload all.">
           {#if !loading}<OpenCartButton count={cart.added} total={cart.snapshot?.qty ?? null} size="default" />{/if}
         </LoadActions>
       {/if}
@@ -388,7 +407,7 @@
       {/if}
       {#if token.at}<span class="text-muted-foreground text-xs">· read {fmtDateTime(token.at)}</span>{/if}
     </div>
-    {#if error}<Alert.Root variant="destructive"><Alert.Description>{error}</Alert.Description></Alert.Root>{/if}
+    {#if error}<Alert.Root variant="destructive"><Alert.Description>{error}</Alert.Description></Alert.Root>{:else if updated}<span class="text-muted-foreground text-sm">{updated}</span>{/if}
     {#if catalogError}<Alert.Root variant="warning"><Alert.Description>{catalogError}</Alert.Description></Alert.Root>{/if}
     {#if all.length}
       <div class="flex flex-wrap items-center gap-2">

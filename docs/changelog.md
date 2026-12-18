@@ -6,6 +6,15 @@ updated: 2026-12-12
 # Changelog
 
 ## Unreleased
+- Buyback: new *Update* button. It reads from the newest entry down and stops at the first page that matches what is saved, like the hangar's *Update*. Entries still in the queue keep the contents and prices already read. *Reload all* reads the whole queue again as before.
+- Hangar: the *Group by ship* switch is now *Nest by: none | ship | ship + event | event*. *Ship + event* keeps the ship blocks and splits what relates to no ship by event. Blocks have foldable sub-groups: a ship's own pledges, *Kits (paint + parts)* for a pledge that holds both a paint and a part for the ship, *Paints*, *Parts & gear* and *Upgrades*; an event by year (*Luminalia 2956*, *Luminalia 2955*). A *Sub-groups* switch turns them off. Each holiday, in-game event or reward set (Luminalia, RSI Discovery, Subscriber …) gets its own foldable block with every free pledge that holds something from it; paid pledges and sales (IAE, DefenseCon) are not blocks; the rest sit under *Not part of an event*. A pledge with items from two events shows under both.
+- Hangar → *Hide sets*: the menu has a search box and two parts. *Events & rewards* (Luminalia, IAE, Subscriber …) comes first, then *Item lines*, the brand or model names items share (*Greycat Pyro*, *Gemini A03*). Each part has a *Hide these* button.
+- Hangar → *Hide sets*, events found: free Luminalia gifts with no event in their name (*Myondo Knife*, *Piconalia Sweater*; any free gift created 10–31 December that fits no other set). RSI Discovery rewards (*RSI Disc. … Tier 4 Reward*, the *RSI Discovery Month* pack), listed as *RSI Discovery*: if you had *RSI Disc.* hidden, hide it again under the new name. *Subscribers Store* purchases count as Subscriber, *Year of the … Envelope* as Red Festival. New: Chairman's Club, Pirate Week, DefenseCon.
+- Hangar → *Hide sets*, item lines: names spelled with ’ or ' are one set (*CC's Conversions* was listed twice), *Kilgore & Poole* and *Klaus & Werner* are no longer cut at the &, and *Upgrade -* is gone.
+- Fixed: *Reload all* on the Hangar tab never put new or removed pledges in the Feed. It compared against the half-read list instead of the last complete one. Reloads from the CCU planner and Paint rebuy now add them to the Feed too.
+- Fixed: the Feed named a removed friend *Member 1234567* instead of their name. RSI+ now remembers each friend's name while they are on your list.
+- Store changes: a listing RSI renames in place (*Ballista* → *HM6 Ballista*, *Spartan - Polar Paint* → *HM6 - Polar Paint*) is now logged with the additions, marked *was <old name>*. It kept its store id, so it never read as new.
+- Fixed: Subscribers Store pictures were blank. RSI sends those addresses without a host.
 
 ## 0.30.0 — 2026-12-12
 - Ship catalog: *Insurance* filter (LTI, 120 mo …): hulls you can buy now with that insurance, as a standalone or in a pack. Standalone offers show their insurance too.

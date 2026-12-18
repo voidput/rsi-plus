@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pledge } from '@/lib/hangar';
-import { paintCopiesNeeded, seriesOf, categorize, family, familyLabel, fitsLabel, line, lineCounts, inventory, itemsCsv, ownedShipsWithPaints, paintGroups, paintStatus, shipGroups, shipsFor, upgradedFrom } from '@/lib/items';
+import { paintCopiesNeeded, seriesInfo, seriesOf, categorize, family, familyLabel, fitsLabel, line, lineCounts, inventory, itemsCsv, ownedShipsWithPaints, paintGroups, paintStatus, shipGroups, shipsFor, upgradedFrom } from '@/lib/items';
 import { matchShip, type CatalogShip } from '@/lib/store';
 
 const ship = (id: number, name: string): CatalogShip => ({ id, name, manufacturer: '', focus: '', msrp: id * 1000, flyable: '', link: '', thumb: null, standalone: [], ccu: [] });
@@ -126,12 +126,49 @@ describe('items', () => {
     );
     const s = seriesOf(rows);
     const of = (t: string) => s.get(rows.find((r) => r.title === t)!.key);
-    expect(of('RSI Disc. Helmet')).toBe('RSI Disc.');
+    expect(of('RSI Disc. Helmet')).toBe('RSI Discovery');
     expect(of('AA Legs')).toBe('AA');
     expect(of('Luminalia Gift Box')).toBe('Luminalia');
     expect(of('Cutlass - Frost Livery')).toBe('Luminalia'); // from pledge name
     expect(of('RSI Mug')).toBeUndefined(); // lone "RSI" isn't a series
     expect(of('Carrack')).toBeUndefined();
+  });
+
+  it('series: free gifts — Luminalia by name or December date, reward sets by shared pledge name', () => {
+    const gift = (id: number, name: string, items: [string, string][], date: string) => pledge(id, items, { name, value: 0, date, type: 'gear' as Pledge['type'] });
+    const rows = inventory(
+      [
+        gift(1, 'Myondo Knife', [['Myondo Knife', 'FPS Equipment']], 'December 11, 2026'),
+        gift(2, 'Piconalia Sweater', [['Piconalia Sweater', 'FPS Equipment']], 'November 30, 2026'),
+        gift(3, 'RSI Disc. Collection Tier 4 Reward', [["Greycat Cambio 'Glacier' SRT", 'FPS Equipment']], 'October 09, 2026'),
+        gift(4, 'RSI Disc. Defense Tier 1 Reward', [['Scorpius - Echo Paint', 'Skin'], ['Sovereign IP-20', 'Component']], 'October 09, 2026'),
+        gift(8, 'Wikelo Favor Tier 1 Reward', [['Favor Mug', 'Hangar decoration']], 'May 02, 2026'),
+        gift(9, 'Wikelo Favor Tier 2 Reward', [['Favor Hat', 'FPS Equipment']], 'May 02, 2026'),
+        gift(5, 'Lone Reward', [['Some Helmet', 'FPS Equipment']], 'October 09, 2026'),
+        pledge(6, [['Paid Knife', 'FPS Equipment']], { name: 'Paid Knife', date: 'December 12, 2026' }),
+        gift(7, "Arden-CL Backpack - Chairman's Club Edition", [['Arden-SL Backpack - Chairman’s Club Edition', 'Other']], 'December 18, 2025'),
+      ],
+      ships,
+    );
+    const s = seriesOf(rows);
+    const of = (t: string) => s.get(rows.find((r) => r.title === t)!.key);
+    expect(of('Myondo Knife')).toBe('Luminalia'); // free, 10–31 Dec
+    expect(of('Piconalia Sweater')).toBe('Luminalia'); // by name
+    expect(of("Greycat Cambio 'Glacier' SRT")).toBe('RSI Discovery'); // pledge name
+    expect(of('Scorpius - Echo Paint')).toBe('RSI Discovery');
+    expect(of('Sovereign IP-20')).toBe('RSI Discovery');
+    expect(of('Favor Mug')).toBe('Wikelo Favor'); // free pledges sharing a name prefix
+    expect(of('Favor Hat')).toBe('Wikelo Favor');
+    expect(seriesInfo(rows).get(rows.find((r) => r.title === 'Favor Hat')!.key)?.event).toBe(true);
+    expect(of('Some Helmet')).toBeUndefined();
+    expect(of('Paid Knife')).toBeUndefined(); // paid in December: not a gift
+    const lines = inventory([pledge(20, [['CC’s Conversions Hat', 'FPS Equipment'], ["CC's Conversions Mug", 'Hangar decoration'], ['Kilgore & Poole Geist Helmet', 'FPS Equipment'], ['Kilgore & Poole Monde Core', 'FPS Equipment'], ['Galaxy - Med Module', 'Component'], ['Galaxy - Cargo Module', 'Component']])], ships);
+    const li = seriesInfo(lines);
+    const lineOf = (t: string) => li.get(lines.find((r) => r.title === t)!.key);
+    expect(lineOf('CC’s Conversions Hat')).toEqual({ label: "CC's Conversions", event: false }); // ’ and ' are one set
+    expect(lineOf('Kilgore & Poole Monde Core')?.label).toBe('Kilgore & Poole');
+    expect(lineOf('Galaxy - Cargo Module')?.label).toBe('Galaxy'); // never "Galaxy -"
+    expect(of('Arden-SL Backpack - Chairman’s Club Edition')).toBe("Chairman's Club"); // December, but a known set
   });
 
   it('in-game ships (aUEC / earned) count as hulls: paints attach, no-ship turns owned, keep-counts grow', () => {
@@ -183,6 +220,17 @@ describe('items', () => {
     expect(g[0]!.role.get(2)).toBe('paint');
     expect(g[1]!.role.get(3)).toBe('ccu');
     expect(g[2]!.role.get(5)).toBe('paint');
+  });
+
+  it('shipGroups: a pledge with a paint and a part for the same ship is a kit', () => {
+    const list = [
+      pledge(1, [['Cutlass - Frost Livery', 'Skin'], ['Echion Repeater', 'Component']]),
+      pledge(2, [['Cutlass - Frost Livery', 'Skin']], { type: 'paint' }),
+    ];
+    const g = shipGroups(list, ships).find((x) => x.key === 's:1')!;
+    expect(g.role.get(1)).toBe('kit');
+    expect(g.role.get(2)).toBe('paint');
+    expect(g.pledges.map((p) => p.id)).toEqual([1, 2]);
   });
 
   it('shipGroups: a hangar ship the catalog does not list is still an owned ship (Odin), not "not related"', () => {

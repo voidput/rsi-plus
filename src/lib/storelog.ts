@@ -25,6 +25,8 @@ export interface StoreEntry {
   thumb?: string | null;
   /** Concierge-only listing: only a Concierge session sees it. */
   vip?: true;
+  /** Logged because RSI renamed it (same SKU / listing id): the name it had before. */
+  was?: string;
 }
 export interface StoreChange {
   at: number;
@@ -109,8 +111,14 @@ export function dismiss(log: StoreChange[], at: number, action: StoreChange['act
   });
 }
 
-/** Compare `next` with `prev` (one source). `keep` = entries of groups the outage guard held back, to carry over. */
-export function diffEntries(prev: StoreEntry[], next: StoreEntry[]): { added: StoreEntry[]; removed: StoreEntry[]; keep: StoreEntry[] } {
+const sameName = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Compare `next` with `prev` (one source). `keep` = entries of groups the outage guard held back, to carry over.
+ * `renamed` = same key under a new name ("Ballista" → "HM6 Ballista"): RSI renames in place, so the id never reads as
+ * new — each carries the old name in `was`.
+ */
+export function diffEntries(prev: StoreEntry[], next: StoreEntry[]): { added: StoreEntry[]; removed: StoreEntry[]; renamed: StoreEntry[]; keep: StoreEntry[] } {
   const count = (list: StoreEntry[]) => list.reduce((m, e) => m.set(e.kind, (m.get(e.kind) ?? 0) + 1), new Map<EntryKind, number>());
   const before = count(prev);
   const after = count(next);
@@ -118,10 +126,14 @@ export function diffEntries(prev: StoreEntry[], next: StoreEntry[]): { added: St
   // No Concierge row at all in this copy: the session can't see them (logged out / not Concierge), not a delisting.
   const vipHeld = !next.some((e) => e.vip);
   const isHeld = (e: StoreEntry) => held.has(e.kind) || (vipHeld && !!e.vip);
-  const had = new Set(prev.map((e) => e.key));
+  const had = new Map(prev.map((e) => [e.key, e.name]));
   const has = new Set(next.map((e) => e.key));
   return {
     added: next.filter((e) => !had.has(e.key) && !held.has(e.kind)),
+    renamed: next.flatMap((e) => {
+      const old = had.get(e.key);
+      return old != null && !held.has(e.kind) && !sameName(old, e.name) ? [{ ...e, was: old }] : [];
+    }),
     removed: prev.filter((e) => !has.has(e.key) && !isHeld(e)),
     keep: prev.filter(isHeld),
   };
@@ -144,7 +156,8 @@ export function recordStore(
   const d = diffEntries(prev.entries, next);
   const byName = (a: StoreEntry, b: StoreEntry) => a.name.localeCompare(b.name);
   const logged: StoreChange[] = [];
-  if (d.added.length) logged.push({ at: now, action: 'add', entries: [...d.added].sort(byName) });
+  // A rename is logged with the additions (under its new name, `was` = the old one): to a reader it is a new listing.
+  if (d.added.length + d.renamed.length) logged.push({ at: now, action: 'add', entries: [...d.added, ...d.renamed].sort(byName) });
   if (d.removed.length) logged.push({ at: now, action: 'remove', entries: [...d.removed].sort(byName) });
   const kept = new Set(next.map((e) => e.key));
   return {
