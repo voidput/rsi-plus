@@ -6,6 +6,13 @@ const e = (id: number, kind: StoreEntry['kind'] = 'paints', name = `Item ${id}`)
 const ids = (list: StoreEntry[]) => list.map((x) => x.key);
 
 describe('recordStore', () => {
+  it('logs an in-place rename (same key, new name) with the additions, once', () => {
+    const base = recordStore({}, [], 'catalog', [e(1, 'ship', 'Ballista'), e(2, 'ship', 'Nova')], 1).snap;
+    const next = [e(1, 'ship', 'HM6 Ballista'), e(2, 'ship', ' nova ')];
+    const r = recordStore(base, [], 'catalog', next, 2);
+    expect(r.logged).toEqual([{ at: 2, action: 'add', entries: [{ ...next[0], was: 'Ballista' }] }]);
+    expect(recordStore(r.snap, r.log, 'catalog', next, 3).logged).toEqual([]);
+  });
   it('the first copy only sets the baseline', () => {
     const r = recordStore({}, [], 'listing', [e(1), e(2)], 1);
     expect(r.logged).toEqual([]);
@@ -21,7 +28,7 @@ describe('recordStore', () => {
     ]);
     expect(r.log).toEqual(r.logged);
     // Nothing changed → nothing logged, log kept.
-    const again = recordStore(r.snap, r.log, 'listing', [e(2), e(3), e(5, 'packages'), e(4, 'packs')], 3);
+    const again = recordStore(r.snap, r.log, 'listing', [e(2), e(3), e(5, 'packages', 'Star Citizen First Flight Pack'), e(4, 'packs', 'Aurora Pack')], 3);
     expect(again.logged).toEqual([]);
     expect(again.log).toHaveLength(2);
   });
