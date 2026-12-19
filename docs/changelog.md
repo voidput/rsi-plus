@@ -1,11 +1,13 @@
 ---
 title: Changelog
 tags: [changelog]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 # Changelog
 
 ## Unreleased
+
+## 0.31.2 — 2026-12-19
 - Hangar: the *Fleet JSON (HangarXPLOR)* button is now just *Fleet JSON*. Same file; the hover still names the format.
 
 ## 0.31.1 — 2026-12-18
