@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.31.2](https://github.com/voidput/rsi-plus/compare/v0.31.1...v0.31.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **hangar:** Fleet JSON button drops the HangarXPLOR suffix ([e4f6968](https://github.com/voidput/rsi-plus/commit/e4f69682debc76d1e6318861cd78a0285a28d25e))
+* **hangar:** Fleet JSON button drops the HangarXPLOR suffix ([b4ba982](https://github.com/voidput/rsi-plus/commit/b4ba98200423dbc1efff8e878d40c5aac4b0630c))
+
 ## [0.31.1](https://github.com/voidput/rsi-plus/compare/v0.31.0...v0.31.1) (2026-12-18)
 
 
