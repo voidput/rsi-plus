@@ -25,7 +25,10 @@ export type BgRequest =
   | { type: 'ic:events'; events: import('./watch').FeedEvent[] }
   /** Settings → Issue Council switched or access granted: (un)register the Issue Council content script now. */
   | { type: 'ic:sync' }
-  | { type: 'imp:sync' };
+  | { type: 'imp:sync' }
+  | { type: 'lab:sync' }
+  /** StarOrg Lab's content script: the ship list for *Load from RSI+* (refused while the setting is off). */
+  | { type: 'lab:ships' };
 
 /** Hub pages (`hub.html#<tab>`). One sidebar entry each; `ships` (→ fleet) and `notifications` (→ feed, store view) are legacy aliases. */
 export type HubTab = 'feed' | 'watching' | 'issues' | 'intel' | 'friends' | 'mutes' | 'hangar' | 'melt' | 'fleet' | 'paints' | 'items' | 'buyback' | 'wallet' | 'store' | 'browse' | 'notifications' | 'ccu' | 'ccus' | 'paint-rebuy' | 'settings' | 'ships' | 'waves';
@@ -54,6 +57,8 @@ export interface BgResponses {
   'ic:events': { added: number };
   'ic:sync': { registered: boolean };
   'imp:sync': { registered: boolean };
+  'lab:sync': { registered: boolean };
+  'lab:ships': import('./lab-fleet').LabFleet;
 }
 
 type Envelope<T> = { ok: true; data: T } | { ok: false; error: string };

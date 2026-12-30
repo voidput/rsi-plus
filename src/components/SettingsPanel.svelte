@@ -19,6 +19,7 @@
   import { Input } from '@/components/ui/input';
   import { IC_HOSTS, IC_ORIGIN } from '@/lib/issue-council';
   import { IMPOUND_HOSTS, IMPOUND_ORIGIN } from '@/lib/impound';
+  import { LAB_HOSTS, LAB_ORIGIN } from '@/lib/lab-fleet';
   import { Label } from '@/components/ui/label';
   import { Button } from '@/components/ui/button';
   import { cn } from '@/lib/utils';
@@ -107,6 +108,32 @@
     set('impound', false)
       .then(() => browser.permissions.remove({ origins: IMPOUND_HOSTS }).catch(() => false))
       .then(() => ((impGranted = false), bg({ type: 'imp:sync' }).catch(() => {})));
+  }
+
+  /** StarOrg Lab: same grant-in-the-click pattern. */
+  let labGranted = $state<boolean | null>(null);
+  let labMsg = $state('');
+  $effect(() => {
+    browser.permissions.contains({ origins: LAB_HOSTS }).then((v) => (labGranted = v), () => (labGranted = false));
+  });
+  function grantLab() {
+    labMsg = '';
+    browser.permissions.request({ origins: LAB_HOSTS }).then(
+      async (ok) => {
+        labGranted = ok;
+        if (!ok) return void (labMsg = 'Access not granted, so StarOrg Lab can\'t load your ships.');
+        await set('lab', true);
+        await bg({ type: 'lab:sync' }).catch(() => {});
+      },
+      (e) => (labMsg = `Could not ask for access: ${(e as Error).message}`),
+    );
+  }
+  function setLab(v: boolean) {
+    if (v) return grantLab();
+    labMsg = '';
+    set('lab', false)
+      .then(() => browser.permissions.remove({ origins: LAB_HOSTS }).catch(() => false))
+      .then(() => ((labGranted = false), bg({ type: 'lab:sync' }).catch(() => {})));
   }
 
   let debugNames = $state(false);
@@ -290,6 +317,25 @@
               onchange={(v) => set('icPatchNotify', v)}
             />
           </div>
+        {/if}
+        <SwitchRow
+          id="set-lab"
+          label="StarOrg Lab"
+          hint="Lets Load from RSI+ on lab.starorg.tools fill in your ships, only when you click it there. Asks for access to lab.starorg.tools. The page gets the model names of your ships and nothing else: no counts, handle, ship names you gave, pledges or prices"
+          checked={s.lab && !!labGranted}
+          onchange={(v) => setLab(v)}
+        />
+        {#if s.lab && labGranted === false}
+          <div class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="text-muted-foreground">On in your synced settings, but this browser hasn't granted access to StarOrg Lab.</span>
+            <Button size="sm" variant="outline" onclick={grantLab}>Grant access</Button>
+          </div>
+        {/if}
+        {#if labMsg}<p class="text-destructive text-xs" role="status">{labMsg}</p>{/if}
+        {#if s.lab && labGranted}
+          <p class="text-muted-foreground rounded-md border p-3 text-xs">
+            Open <a class={LINK} href={LAB_ORIGIN} target="_blank" rel="noopener">StarOrg Lab</a> (reload tabs that are already open) and click <b>Load from RSI+</b>. It uses your hangar as last loaded in Pledges, plus the in-game ships you added in My ships.
+          </p>
         {/if}
         <SwitchRow
           id="set-impound"

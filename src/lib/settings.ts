@@ -85,6 +85,8 @@ export interface Settings {
    * Turning it on asks for that host (optional permission) and registers the content script; off drops both.
    */
   impound: boolean;
+  /** StarOrg Lab integration (opt-in): *Load from RSI+* on lab.starorg.tools may read the ship list (`lib/lab-fleet.ts`). Same host pattern as The Impound. */
+  lab: boolean;
   /** Account switcher in the hub header and the popup (save RSI logins, swap between them). Opt-in. */
   accountSwitcher: boolean;
   /** StarOrg Tools integration: the *JSON for StarOrg Tools* export and Settings → Integrations → StarOrg Tools. Opt-in; off hides both and sends nothing. */
@@ -123,6 +125,7 @@ export const DEFAULTS: Settings = {
   issueCouncil: false,
   icPatchNotify: false,
   impound: false,
+  lab: false,
   accountSwitcher: false,
   starorg: false,
   starorgTarget: 'prod',

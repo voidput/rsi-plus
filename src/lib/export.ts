@@ -137,5 +137,29 @@ export function xplorCsv(rows: XplorRow[]): string {
   return [head, ...rows.map((r) => [q(r.manufacturer_name), q(r.ship_name), r.lti, r.warbond, csvCell(r.pledge_id), q(r.pledge_name), q(r.pledge_cost), q(r.pledge_date)].join(','))].join('\n') + '\n';
 }
 
+/** Longest link handed to an app: browsers on Windows drop longer ones without a word. */
+export const CODEX_LINK_MAX = 2000;
+/** Codex refuses a whole link over one bad entry: at most this many, this long, starting with a letter or digit, no control or invisible characters. */
+const CODEX_ENTRIES_MAX = 200;
+const CODEX_ENTRY_MAX = 100;
+const codexName = (s: string) => s.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+/**
+ * The link that opens StarOrg Codex (the desktop app) on its fleet import with these ships filled in:
+ * `starorg-codex://fleet/import?ships=Arrow,2x%20Cutlass%20Black`. Model names and counts only, in the form Codex's
+ * pasted list takes. It goes from the browser to the app on this computer, no server in between. Null when there are
+ * no ships or Codex would refuse the link as too long (use the JSON file then).
+ */
+export function codexLink(rows: Pick<XplorRow, 'name'>[]): string | null {
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const name = codexName(r.name);
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const entries = [...counts].map(([name, n]) => (n > 1 ? `${n}x ${name}` : name));
+  if (!entries.length || entries.length > CODEX_ENTRIES_MAX || entries.some((e) => e.length > CODEX_ENTRY_MAX)) return null;
+  const url = `starorg-codex://fleet/import?ships=${entries.map(encodeURIComponent).join(',')}`;
+  return url.length <= CODEX_LINK_MAX ? url : null;
+}
+
 /** One line per hull, "Maker Ship", for pasting into tools that take a plain list. */
 export const shipLines = (rows: XplorRow[]): string => rows.map((r) => (r.manufacturer_name ? `${r.manufacturer_name} ${r.name}` : r.name)).join('\n');

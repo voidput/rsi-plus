@@ -40,7 +40,9 @@
   import Segmented from './Segmented.svelte';
   import Tag from './Tag.svelte';
   import TipButton from './TipButton.svelte';
+  import LabLink from './LabLink.svelte';
   import WikiLink from './WikiLink.svelte';
+  import { itemLabUrl } from '@/lib/lab';
   import { storeWikiUrl } from '@/lib/wiki';
   import LazyTip from './LazyTip.svelte';
   import HintBadge from './HintBadge.svelte';
@@ -184,6 +186,8 @@
     return [...list, ...extra];
   });
   /** Star Citizen Wiki link per listing id (ships by catalog name; paints / gear by search; packs none). */
+  /** StarOrg Lab stats page per standalone ship listing. */
+  const labById = $derived(new Map(all.filter((it) => it.category === 'ships').map((it) => [it.id, itemLabUrl('ship', it.name, matchShip(it.name, ships))])));
   const wikiById = $derived(new Map(all.map((it) => [it.id, storeWikiUrl(it.category, it.name, it.category === 'ships' ? matchShip(it.name, ships) : null)])));
   const whoCount = (w: Audience) => all.filter((it) => forWho(it, w)).length;
   /**
@@ -455,7 +459,7 @@
                   {/if}
                   <Thumb src={it.thumb} name={it.name} width={64} height={36} />
                   <div class="grid gap-0.5">
-                    <div class="flex items-center gap-0.5"><a class={LINK_QUIET} href={it.url} target="_blank" rel="noopener"><strong>{it.name}</strong></a><WikiLink href={wikiById.get(it.id)} name={it.name} /></div>
+                    <div class="flex items-center gap-0.5"><a class={LINK_QUIET} href={it.url} target="_blank" rel="noopener"><strong>{it.name}</strong></a><WikiLink href={wikiById.get(it.id)} name={it.name} /><LabLink href={labById.get(it.id)} name={it.name} /></div>
                     <div class="flex flex-wrap items-center gap-1">
                       <span class="text-muted-foreground mr-1 text-[11px]">{it.subtitle || catLabel(it.category)}</span>
                       {#if it.vip}<Tag kind="concierge" />{/if}

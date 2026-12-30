@@ -58,6 +58,7 @@ Hub and popup pages are shadcn-svelte (`src/components/ui/`, see [architecture](
 | `Thumb` | `src`, `name`, `width`, `height`, `placeholder: 'icon'\|'block'` | thumbnail + hover preview |
 | `SortTh` | `key`, `bind:sort`, `firstDir`, `numeric`, `class` | sortable head; `numeric` right-aligns |
 | `WikiLink` | `href` (null → nothing), `name`, `class` | muted globe `TipButton` (ghost, `icon-xs`, new tab) to the Star Citizen Wiki, right after a ship / item name; tooltip + label "<name> on the Star Citizen Wiki". URL from `lib/wiki.ts`; pass the catalog / RSI item name, never a custom ship name. In dense text lists add `class="-my-1"` so the row keeps its height |
+| `LabLink` | `href` (null → nothing), `name`, `class` | muted chart `TipButton`, right after `WikiLink`, to the ship's stats page on StarOrg Lab; ships only. URL from `lib/lab.ts`; same naming rule as `WikiLink` |
 | `Section`, `Combobox`, `ShipSelect`, `Wizard`, `LabelEdit`, `FanNotice`, `WidgetGrid` | unchanged | — |
 
 ## Shared helpers (`src/lib/`)
@@ -69,6 +70,7 @@ Hub and popup pages are shadcn-svelte (`src/components/ui/`, see [architecture](
 - `flash.svelte.ts` — `transient(ms)` → `{ text, show(msg), clear() }` for "Saved …" messages.
 - `store.ts` — `priceLabel(discounted, price)`, ribbon tests `isLimitedTime`, `isNewListing`, `isBestValue`, `bonusOf`, `fitsOf`, `isLowStock`, `isLimitedSku`.
 - `money.ts` — `parseMoney`, `r2`, `cents`, `dollars`, `usd0`, types `Usd` / `Cents`. `dates.ts` — `MONTHS`, `monthKey`, `monthKeys`, `monthsSince`, `parseRsiDate`, `fmtDate`, `fmtDateTime`, `ago`. `dom.ts` — `clean`, `text`, `textNodes` for parsed RSI pages. `ui.ts` — `LINK`, `LINK_QUIET`, `LINK_ICON`.
+- `lab.ts` — `labShipUrl(name)` (StarOrg Lab stats page, `ship.html#ship=<RSI name>`, only for names in the bundled `data/lab-ships.json`, else null), `itemLabUrl(category, title, ship)` for hangar / buyback / store items (ships only). List written by `scripts/lab-ships.mjs <starorg-lab checkout>` with the Lab's own matching; re-run before a release.
 - `wiki.ts` — `wikiUrl(title)` (page URL for a MediaWiki title), `wikiPageUrl(name)` (that URL only when the wiki has a page or redirect by that name, case and spacing ignored, else null), `itemWikiUrl(category, title, ship)` for hangar / buyback items (by `items.categorize`; ships try `CatalogShip.name`, then the title), `storeWikiUrl(category, name, ship)` for store listings; null = no wiki page (missing from the wiki, or packages, insurance, flair, hangars, credits, CCUs, subscriber items). Existence comes from `wiki-pages.svelte.ts`: the bundled `data/wiki-titles.json` (every main-namespace title incl. redirects, written by `scripts/wiki-titles.mjs`; re-run before a release), loaded as its own chunk on the first lookup — no link until it has loaded, then callers re-render.
 - `facets.ts` — `Facet`, `RangeFacet`, `applyFacets`, `facetCounts`, `toggleFacet`, `clearFacets`, `INSURANCE_OPTIONS`, `STAGE_OPTIONS`, `SIZE_OPTIONS`, `yesNo`, `insuranceBucket`, `stageOf`.
 
