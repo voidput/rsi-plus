@@ -23,7 +23,9 @@
   import LoadStatus from './LoadStatus.svelte';
   import LoadActions from './LoadActions.svelte';
   import TipButton from './TipButton.svelte';
+  import LabLink from './LabLink.svelte';
   import WikiLink from './WikiLink.svelte';
+  import { itemLabUrl } from '@/lib/lab';
   import { itemWikiUrl } from '@/lib/wiki';
   import LazyTip from './LazyTip.svelte';
   import HintBadge from './HintBadge.svelte';
@@ -214,16 +216,17 @@
     }
     return out;
   });
-  /** Star Citizen Wiki link per item (`kind|title`), once per hangar / catalog: ships by their catalog name. */
-  const wikiOf = $derived.by(() => {
+  /** Star Citizen Wiki and StarOrg Lab links per item (`kind|title`), once per hangar / catalog: ships by their catalog name. */
+  const linksOf = $derived.by(() => {
     const ships = cat?.ships ?? [];
-    const m = new Map<string, string | null>();
+    const m = new Map<string, { wiki: string | null; lab: string | null }>();
     for (const p of all)
       for (const it of p.items) {
         const k = `${it.kind}|${it.title}`;
         if (m.has(k)) continue;
         const c = categorize(it.title, it.kind);
-        m.set(k, itemWikiUrl(c, it.title, c === 'ship' ? matchShip(it.title, ships) : null));
+        const ship = c === 'ship' ? matchShip(it.title, ships) : null;
+        m.set(k, { wiki: itemWikiUrl(c, it.title, ship), lab: itemLabUrl(c, it.title, ship) });
       }
     return m;
   });
@@ -1036,7 +1039,7 @@
                       {@const full = allItems || open.has(p.id)}
                       {@const list = full ? p.items : p.items.slice(0, 4)}
                       <ul class="text-muted-foreground mt-1 list-disc pl-3.5 text-xs">
-                        {#each list as it, i (i)}<li class={/^(ship|vehicle)$/i.test(it.kind) ? 'text-foreground' : ''}>{it.title}<WikiLink class="-my-1 ml-0.5" href={wikiOf.get(`${it.kind}|${it.title}`)} name={it.title} />{#if it.kind && !/^(ship|vehicle)$/i.test(it.kind)}<span class="text-muted-foreground"> · {it.kind}</span>{/if}</li>{/each}
+                        {#each list as it, i (i)}{@const links = linksOf.get(`${it.kind}|${it.title}`)}<li class={/^(ship|vehicle)$/i.test(it.kind) ? 'text-foreground' : ''}>{it.title}<WikiLink class="-my-1 ml-0.5" href={links?.wiki} name={it.title} /><LabLink class="-my-1" href={links?.lab} name={it.title} />{#if it.kind && !/^(ship|vehicle)$/i.test(it.kind)}<span class="text-muted-foreground"> · {it.kind}</span>{/if}</li>{/each}
                       </ul>
                       {#if p.items.length > 4 && !allItems}
                         <Button variant="link" size="xs" class="h-auto px-0" onclick={() => toggleOpen(p.id)}>{full ? 'Show less' : `+${p.items.length - 4} more items`}</Button>

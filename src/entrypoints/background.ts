@@ -28,6 +28,8 @@ import {
   settingsItem,
   watchesItem,
   hangarLoadItem,
+  hangarItem,
+  gameShipsItem,
   starorgItem,
 } from '@/lib/settings';
 import { afterLoad, isNewLoad, scheduleStarOrg, STARORG_ALARM, weeklySync } from '@/lib/starorg-auto';
@@ -47,12 +49,14 @@ import { threadUrl } from '@/lib/types';
 import { channelEvents, friendEvents, keywordsFor, mergeEvents, threadEvents, type FeedEvent } from '@/lib/watch';
 import { IC_HOSTS } from '@/lib/issue-council';
 import { IMPOUND_HOSTS } from '@/lib/impound';
+import { LAB_HOSTS, labFleet } from '@/lib/lab-fleet';
 import { MEMBERS_PAGE, RSI as RSI_ORIGIN, isFresh, parseCitizen, parseMembers, parseOrg, touchRecent, type IntelCache, type OrgLookup, type PlayerLookup } from '@/lib/intel';
 
 const ALARM = 'spectrumplus:poll';
 /** Runtime-registered Issue Council content script (entrypoints/issue-council.content, `registration: 'runtime'`). */
 const IC_SCRIPT = 'rsiplus-issue-council';
 const IMP_SCRIPT = 'rsiplus-impound';
+const LAB_SCRIPT = 'rsiplus-lab';
 const PARTY_ALARM = 'spectrumplus:party';
 
 // ---- limited-wave reminders (lib/waves.ts) ----
@@ -108,14 +112,16 @@ export default defineBackground(() => {
   browser.runtime.onStartup.addListener(() => schedule());
   syncIssueCouncil().catch((e) => console.warn('[RSI+] issue council', e));
   syncImpound().catch((e) => console.warn('[RSI+] impound', e));
+  syncLab().catch((e) => console.warn('[RSI+] lab', e));
   // Access granted or taken back (Settings, or the browser's extension page): register / unregister to match.
-  const syncAll = () => (syncIssueCouncil().catch(() => {}), syncImpound().catch(() => {}));
+  const syncAll = () => (syncIssueCouncil().catch(() => {}), syncImpound().catch(() => {}), syncLab().catch(() => {}));
   browser.permissions.onAdded?.addListener(syncAll);
   browser.permissions.onRemoved?.addListener(syncAll);
   settingsItem.watch((next, prev) => {
     schedule();
     if (!!next?.issueCouncil !== !!prev?.issueCouncil) syncIssueCouncil().catch((e) => console.warn('[RSI+] issue council', e));
     if (!!next?.impound !== !!prev?.impound) syncImpound().catch((e) => console.warn('[RSI+] impound', e));
+    if (!!next?.lab !== !!prev?.lab) syncLab().catch((e) => console.warn('[RSI+] lab', e));
     // StarOrg Tools switched off (here, in the other context or on another synced device): disconnect everywhere.
     if (prev?.starorg && !next?.starorg) disconnectAll().catch((e) => console.warn('[RSI+] starorg disconnect', e));
   });
@@ -198,6 +204,14 @@ async function handle(msg: BgRequest, senderWindow?: number): Promise<BgResponse
       return { registered: await syncIssueCouncil() };
     case 'imp:sync':
       return { registered: await syncImpound() };
+    case 'lab:sync':
+      return { registered: await syncLab() };
+    case 'lab:ships': {
+      // A Lab tab opened before the switch went off still has the script: the setting decides, not the tab.
+      if (!(await getSettings()).lab) throw new Error('StarOrg Lab is off in RSI+ settings');
+      const [hangar, game, cat] = await Promise.all([hangarItem.getValue(), gameShipsItem.getValue(), catalogItem.getValue()]);
+      return labFleet(hangar, game ?? [], cat?.ships ?? []);
+    }
     case 'paints:get':
       return paints(!!msg.fresh);
     case 'sound:ding':
@@ -631,6 +645,10 @@ async function syncIssueCouncil(): Promise<boolean> {
 /** The Impound content script: same rules as the Issue Council one (setting on *and* host granted here). */
 async function syncImpound(): Promise<boolean> {
   return syncRuntimeScript(IMP_SCRIPT, (await getSettings()).impound, IMPOUND_HOSTS, 'content-scripts/impound.js');
+}
+/** StarOrg Lab's *Load from RSI+*: same rules again. */
+async function syncLab(): Promise<boolean> {
+  return syncRuntimeScript(LAB_SCRIPT, (await getSettings()).lab, LAB_HOSTS, 'content-scripts/lab.js');
 }
 async function syncRuntimeScript(id: string, on: boolean, hosts: string[], js: string): Promise<boolean> {
   const granted = await browser.permissions.contains({ origins: hosts }).catch(() => false);

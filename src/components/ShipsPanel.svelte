@@ -37,7 +37,9 @@
   import HintBadge from './HintBadge.svelte';
   import MatchWarn from './MatchWarn.svelte';
   import TipButton from './TipButton.svelte';
+  import LabLink from './LabLink.svelte';
   import WikiLink from './WikiLink.svelte';
+  import { labShipUrl } from '@/lib/lab';
   import { wikiPageUrl } from '@/lib/wiki';
   import CartButton from './CartButton.svelte';
   import OpenCartButton from './OpenCartButton.svelte';
@@ -67,7 +69,7 @@
   import ShoppingCart from '@lucide/svelte/icons/shopping-cart';
   import X from '@lucide/svelte/icons/x';
   import * as DropdownMenu from '@/components/ui/dropdown-menu';
-  import { shipLines, starOrgRows, xplorCsv, xplorRows } from '@/lib/export';
+  import { codexLink, shipLines, starOrgRows, xplorCsv, xplorRows } from '@/lib/export';
   import { applyFacets, stageOf, type FacetValues } from '@/lib/facets';
   import { shipFacets, shipRanges, SHIP_PRIMARY } from '@/lib/pledge-facets';
   import FacetBar from './FacetBar.svelte';
@@ -200,6 +202,12 @@
   });
   /** StarOrg Tools preset: the same rows plus insurance, `acquired`, and the ships you have only in the game, without `pledge_date`. */
   const exportStarOrg = () => download(`starorg-fleet-${stamp()}.json`, JSON.stringify(starOrgRows(hangar?.pledges ?? [], game, ships), null, 2), 'application/json');
+  /** Opens StarOrg Codex on its fleet import with these ships filled in; null = too many for a link. */
+  const codexUrl = $derived(codexLink(starOrgRows(hangar?.pledges ?? [], game, ships)));
+  function openCodex() {
+    if (partial || !codexUrl) return;
+    Object.assign(document.createElement('a'), { href: codexUrl }).click();
+  }
   let copiedNames = $state(false);
   async function copyNames() {
     await navigator.clipboard.writeText(shipLines(fleetRows()));
@@ -542,6 +550,10 @@
                     <DropdownMenu.Item disabled={partial} onSelect={copyNames}>
                       <div class="grid"><span class="font-semibold">{copiedNames ? 'Copied ✓' : 'Copy ship names'}</span><span class="text-muted-foreground text-xs">One "Maker Ship" per hull, for tools that take a plain list</span></div>
                     </DropdownMenu.Item>
+                    <DropdownMenu.Separator />
+                    <DropdownMenu.Item disabled={partial || !codexUrl} onSelect={openCodex}>
+                      <div class="grid"><span class="font-semibold">Send to StarOrg Codex</span><span class="text-muted-foreground text-xs">{codexUrl ? 'Opens the desktop app with your ship names and counts filled in; you confirm there' : 'Too many ships for a link: import the JSON file in Codex instead'}</span></div>
+                    </DropdownMenu.Item>
                     {#if starorgOn}
                       <DropdownMenu.Separator />
                       <DropdownMenu.Item onSelect={exportStarOrg}>
@@ -610,7 +622,7 @@
                         <div class="flex items-center gap-2.5">
                           <Thumb src={f.ship.thumb} name={f.ship.name} width={64} height={36} />
                           <div>
-                            <div class="flex items-center gap-0.5"><strong>{f.ship.name}</strong><WikiLink href={wikiPageUrl(f.ship.name)} name={f.ship.name} />{#if f.ship.near || f.ship.fromGame}<MatchWarn name={f.ship.name} near={f.ship.near?.name ?? null} inGame={!!f.ship.inGame} fromGame={!!f.ship.fromGame} />{/if}</div>
+                            <div class="flex items-center gap-0.5"><strong>{f.ship.name}</strong><WikiLink href={wikiPageUrl(f.ship.name)} name={f.ship.name} /><LabLink href={labShipUrl(f.ship.name)} name={f.ship.name} />{#if f.ship.near || f.ship.fromGame}<MatchWarn name={f.ship.name} near={f.ship.near?.name ?? null} inGame={!!f.ship.inGame} fromGame={!!f.ship.fromGame} />{/if}</div>
                             {#if (f.ship.flyable && stageOf(f.ship.flyable) !== 'ready') || f.ship.size}
                               <div class="mt-0.5 flex flex-wrap gap-0.5">
                                 {#if f.ship.flyable && stageOf(f.ship.flyable) !== 'ready'}<Tag kind="stage" value={f.ship.flyable} size="xs" />{/if}

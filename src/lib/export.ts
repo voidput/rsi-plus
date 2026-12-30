@@ -137,5 +137,24 @@ export function xplorCsv(rows: XplorRow[]): string {
   return [head, ...rows.map((r) => [q(r.manufacturer_name), q(r.ship_name), r.lti, r.warbond, csvCell(r.pledge_id), q(r.pledge_name), q(r.pledge_cost), q(r.pledge_date)].join(','))].join('\n') + '\n';
 }
 
+/** Longest link handed to an app: browsers on Windows drop longer ones without a word. */
+export const CODEX_LINK_MAX = 2000;
+/**
+ * The link that opens StarOrg Codex (the desktop app) on its fleet import with these ships filled in:
+ * `starorg-codex://fleet/import?ships=Arrow,2x%20Cutlass%20Black`. Model names and counts only, in the form Codex's
+ * pasted list takes. It goes from the browser to the app on this computer, no server in between. Null when there are
+ * no ships or the link would be too long (use the JSON file then).
+ */
+export function codexLink(rows: Pick<XplorRow, 'name'>[]): string | null {
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const name = r.name.replace(/\s+/g, ' ').trim();
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  if (!counts.size) return null;
+  const url = `starorg-codex://fleet/import?ships=${[...counts].map(([name, n]) => encodeURIComponent(n > 1 ? `${n}x ${name}` : name)).join(',')}`;
+  return url.length <= CODEX_LINK_MAX ? url : null;
+}
+
 /** One line per hull, "Maker Ship", for pasting into tools that take a plain list. */
 export const shipLines = (rows: XplorRow[]): string => rows.map((r) => (r.manufacturer_name ? `${r.manufacturer_name} ${r.name}` : r.name)).join('\n');

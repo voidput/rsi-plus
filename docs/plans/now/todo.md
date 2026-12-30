@@ -1,9 +1,11 @@
 ---
 title: Now
 tags: [plans]
-updated: 2026-11-10
+updated: 2026-12-30
 ---
 # Now
+- [ ] StarOrg Codex link: do not release before a Codex version that opens `starorg-codex://fleet/import?ships=` is out. Then live-verify *Send to StarOrg Codex* on Windows and Linux: the browser asks, Codex opens its import with the ships filled in, app closed and already running
+- [ ] StarOrg Lab: do not release before the Lab's *Load from RSI+* and ship pages are live (lab.starorg.tools/ship.html#ship=Cutlass%20Black opens the Cutlass Black). Then live-verify on a real hangar: the switch asks for lab.starorg.tools and off gives it back; *Load from RSI+* fills in pledged + in-game ships; Firefox too. Paste the Privacy tab (single purpose, `scripting`, the new host, data usage) and description from `store/LISTING.md` into the dashboard before the release PR merges
 - [ ] Look over (0.15.0): sidebar resize by dragging its right edge at several window widths (long labels truncate, popup unaffected); a friend / Spectrum author / org member with a `&nbsp;` or blank name shows the handle; Org lookup *Spectrum posts by @handle* opens the search logged in
 - [ ] Live-verify Org lookup suspected orgs (0.15.0): on a player with a REDACTED org add a SID → row under *Suspected orgs*; tag that org → flag with `SID?` on their Spectrum replies and Friends row, tooltip says *suspected member … your guess*; the org's lookup lists them under *Suspected members*; Remove clears the flag; export → import on another profile adds the guesses
 - [ ] 0.14.0 release: paste `store/LISTING.md` into the dashboard before the release PR merges (description, single purpose, `scripting` and `https://theimpound.com/*` justifications, data usage, test instructions — 0.13.0 was refused for a missing justification); fix `CHANGELOG.md` on the release PR (the `feat` commit names Star Hangar and report templates, both off `dev`)

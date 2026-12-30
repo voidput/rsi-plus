@@ -31,6 +31,13 @@ describe('manifest audit', () => {
     expect(check(mv3({ optional_host_permissions: [STARORG, DEV] }))).toMatchObject({ ok: true });
     expect(check(mv2({ optional_permissions: [STARORG, DEV] }))).toMatchObject({ ok: true });
   });
+  it('accepts StarOrg Lab as an optional host only', () => {
+    const LAB = 'https://lab.starorg.tools/*';
+    expect(check(mv3({ optional_host_permissions: [LAB] }))).toMatchObject({ ok: true });
+    expect(check(mv2({ optional_permissions: [LAB] }))).toMatchObject({ ok: true });
+    expect(check(mv3({ host_permissions: [RSI, LAB] })).err).toContain('host permission outside RSI');
+    expect(check(mv3({ content_scripts: [{ matches: [LAB], js: ['x.js'] }] })).err).toContain('content script match outside RSI');
+  });
   it('accepts the Issue Council as an optional host and scripting, never the Issue Council as a required host', () => {
     const IC = 'https://issue-council.robertsspaceindustries.com/*';
     expect(check(mv3({ permissions: ['storage', 'scripting'], optional_host_permissions: [STARORG, IC] }))).toMatchObject({ ok: true });
