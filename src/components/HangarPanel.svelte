@@ -645,7 +645,7 @@
         >
           <Button variant="outline" disabled={!shown.length} onclick={() => downloadFile(`rsi-hangar-${dateStamp()}.csv`, hangarCsv(shown), 'text/csv')}>CSV</Button>
           <Button variant="outline" disabled={!shown.length} onclick={() => downloadFile(`rsi-hangar-${dateStamp()}.json`, JSON.stringify(shown, null, 2), 'application/json')}>JSON</Button>
-          <TipButton variant="outline" disabled={!shown.length} tip="Ships in the pledges shown, HangarXPLOR format — import into FleetYards, myfleet.gg, Starjump" onclick={() => downloadFile(`hangarxplor-shiplist-${dateStamp()}.json`, JSON.stringify(xplorRows(shown, cat?.ships ?? []), null, 2), 'application/json')}>Fleet JSON</TipButton>
+          <TipButton variant="outline" disabled={!shown.length} tip="Ships in the pledges shown, HangarXPLOR format — import into FleetYards, myfleet.gg, Starjump" onclick={() => downloadFile(`rsi-plus-fleet-${dateStamp()}.json`, JSON.stringify(xplorRows(shown, cat?.ships ?? []), null, 2), 'application/json')}>Fleet JSON</TipButton>
         </LoadActions>
       </Card.Action>
     </Card.Header>

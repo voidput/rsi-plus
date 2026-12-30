@@ -9,6 +9,7 @@ updated: 2026-12-30
 - **Load your ships on StarOrg Lab** (Settings → Integrations → *StarOrg Lab*, off until you turn it on): *Load from RSI+* on lab.starorg.tools fills in your ships, pledged and in-game, with one click. The page gets ship model names and nothing else: no counts, handle, pledges or prices.
 - **Send your ships to StarOrg Codex** (My ships → *Export fleet* → *Send to StarOrg Codex*): opens the desktop app with your ship names and counts filled in; you confirm there.
 - **Ship stats a click away**: a chart icon next to ship names (Pledges, Items, My ships, CCUs, Buyback, store pages) opens that ship's page on StarOrg Lab. Ground vehicles and ships not in the game yet have no icon.
+- Fleet export files are now named `rsi-plus-fleet-<date>` instead of `hangarxplor-shiplist-<date>`. Same contents and format, so imports work as before.
 
 ## 0.31.2 — 2026-12-19
 - Hangar: the *Fleet JSON (HangarXPLOR)* button is now just *Fleet JSON*. Same file; the hover still names the format.

@@ -191,8 +191,8 @@
   function exportFleet(kind: 'json' | 'csv') {
     if (partial) return;
     const rows = fleetRows();
-    if (kind === 'json') download(`hangarxplor-shiplist-${stamp()}.json`, JSON.stringify(rows, null, 2), 'application/json');
-    else download(`hangarxplor-shiplist-${stamp()}.csv`, xplorCsv(rows));
+    if (kind === 'json') download(`rsi-plus-fleet-${stamp()}.json`, JSON.stringify(rows, null, 2), 'application/json');
+    else download(`rsi-plus-fleet-${stamp()}.csv`, xplorCsv(rows));
   }
   /** Settings → Integrations → *StarOrg Tools* (opt-in): shows the StarOrg export below. */
   let starorgOn = $state(false);
