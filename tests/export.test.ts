@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { CODEX_LINK_MAX, codexLink, pledgeHulls, shipCode, shipLines, starOrgRows, stripMaker, xplorCsv, xplorRows } from '@/lib/export';
 import type { Pledge } from '@/lib/hangar';
 import type { GameShip } from '@/lib/items';
+import { SHIP_CODES } from '@/lib/data/ship-codes';
+import GAME_SHIPS from '@/lib/data/game-ships.json';
+import CATALOG from './fixtures/catalog.json';
 import { withExtraShips, type CatalogShip } from '@/lib/store';
 
 const ship = (id: number, name: string, manufacturer: string): CatalogShip => ({ id, name, manufacturer, focus: '', msrp: 0, flyable: '', link: '', thumb: null, standalone: [], ccu: [] });
@@ -141,5 +144,18 @@ describe('codexLink', () => {
     const many = Array.from({ length: 200 }, (_, i) => ({ name: `Test Ship ${i}` }));
     expect(codexLink(many)).toBeNull();
     expect(codexLink(many.slice(0, 80))!.length).toBeLessThanOrEqual(CODEX_LINK_MAX);
+  });
+  it('cleans what Codex would refuse the whole link for', () => {
+    expect(codexLink([{ name: '\u200b"Arrow' }, { name: 'Cutlass\u202e\tBlack' }, { name: "'" }])).toBe('starorg-codex://fleet/import?ships=Arrow,Cutlass%20Black');
+    expect(codexLink([{ name: 'x'.repeat(101) }])).toBeNull();
+    expect(codexLink(Array.from({ length: 201 }, (_, i) => ({ name: `${i}` })))).toBeNull();
+  });
+  it('every ship name RSI+ knows goes in unchanged', () => {
+    const names = [...CATALOG.map((s) => s.name), ...SHIP_CODES.map((c) => c[1]), ...GAME_SHIPS.ships.map((s) => s.name)].map((n) => n.replace(/\s+/g, ' ').trim());
+    expect(names.length).toBeGreaterThan(500);
+    for (const name of names) {
+      expect(name).toMatch(/^[\p{L}\p{N}]/u);
+      expect(decodeURIComponent(codexLink([{ name }])!.split('=')[1]!)).toBe(name);
+    }
   });
 });
